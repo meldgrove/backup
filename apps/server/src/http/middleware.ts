@@ -7,7 +7,7 @@ import { resolvePrincipal } from "../auth/resolve";
 import type { UserPrincipal } from "../auth/principal";
 import { logger } from "../logger";
 import type { AppEnv } from "./env";
-import { AppError, parseWith, unauthorized } from "./errors";
+import { AppError, forbidden, parseWith, unauthorized } from "./errors";
 import { parseJsonBody } from "./json";
 
 export const requestId: MiddlewareHandler<AppEnv> = async (c, next) => {
@@ -61,6 +61,12 @@ export const sameOrigin: MiddlewareHandler<AppEnv> = async (c, next) => {
 export function requireAdmin(c: Context<AppEnv>): UserPrincipal {
   const principal = c.get("principal");
   if (!principal || !principal.isAdmin) throw unauthorized();
+  return principal;
+}
+
+export function requireSuperadmin(c: Context<AppEnv>): UserPrincipal {
+  const principal = requireAdmin(c);
+  if (!principal.isSuperadmin) throw forbidden("Only superadmins can do this.");
   return principal;
 }
 

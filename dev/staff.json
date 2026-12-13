@@ -6,5 +6,8 @@
     "source": "id_token",
     "maxAgeSeconds": 600
   },
-  "admins": [{ "subject": "407b3fc6-c1e6-41f0-b1a6-6b98fee64812", "email": "grace@example.org" }]
+  "admins": [
+    { "subject": "407b3fc6-c1e6-41f0-b1a6-6b98fee64812", "email": "grace@example.org" },
+    { "subject": "407b3fc6-c1e6-41f0-b1a6-6b98fee64814", "email": "lin@example.org" }
+  ]
 }

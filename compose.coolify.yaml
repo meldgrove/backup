@@ -26,7 +26,7 @@ x-app-environment: &app-environment
   TZ: ${TZ:-UTC}
   # The reverse proxy in front of the app sets X-Forwarded-For.
   TRUST_PROXY: ${TRUST_PROXY:-true}
-  # The update button of admins asks the updater service below, with this
+  # The update button of superadmins asks the updater service below, with this
   # token (openssl rand -hex 32), which the updater then requires.
   UPDATER_URL: ${UPDATER_URL:-http://updater:8080}
   UPDATER_TOKEN: ${UPDATER_TOKEN:-}
@@ -96,7 +96,7 @@ services:
       retries: 3
       start_period: 30s
 
-  # Automatic updates and the update button of admins (docs/coolify.md). With
+  # Automatic updates and the update button of superadmins (docs/coolify.md). With
   # UPDATE_DEPLOY_HOOK_URL set, it calls Coolify's deploy link when the tag in
   # BACKUPS_VERSION points to a new image: the tag decides what installs, so
   # admins cannot choose the channel in the app. Only the app reaches its API:

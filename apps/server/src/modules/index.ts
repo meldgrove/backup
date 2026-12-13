@@ -1,3 +1,4 @@
+import switcher from "./switcher/routes";
 import audit from "./audit";
 import dashboard from "./dashboard";
 import meta from "./meta";
@@ -8,4 +9,4 @@ import target from "./target";
 import updates from "./updates";
 
 /** Routers mounted under /api/v1. */
-export const API_MODULES = [meta, dashboard, sources, runs, target, notifications, audit, updates];
+export const API_MODULES = [switcher, meta, dashboard, sources, runs, target, notifications, audit, updates];

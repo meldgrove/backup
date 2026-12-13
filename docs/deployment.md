@@ -168,7 +168,7 @@ run the commands as root (`sudo -i`).
    `chmod 600 .env`) and set production values: `BACKUPS_VERSION` (a series
    such as `0.1`), `APP_URL`, `DATABASE_URL`, a new `AUTH_SECRET` and a new
    `ENCRYPTION_KEY` (each `openssl rand -base64 32`), the `OIDC_*` values,
-   `ADMIN_GROUPS` for group mode, `TZ` (the schedules'
+   `ADMIN_GROUPS` and `SUPERADMIN_GROUPS` for group mode, `TZ` (the schedules'
    time zone, e.g. `Europe/Berlin`), and `UPDATER_TOKEN`
    (`openssl rand -hex 32`; recommended, see
    [Protect the update service](#protect-the-update-service)). Remove `NODE_ENV=development`,
@@ -181,7 +181,9 @@ run the commands as root (`sudo -i`).
    secrets the database stores.
 5. **Start:** `docker compose up -d --pull always`. Then
    [review and assign the administrators](configuration.md#sign-in-and-admins).
-   Sign-in stays locked until the first mapping is applied, including on upgrade.
+   [Designate a superadmin](configuration.md#designate-or-recover-a-superadmin)
+   for the initial target, sources, notifications and updates. Existing
+   administrators keep ordinary access after upgrade.
 6. **HTTPS:** point the domain's DNS at the server, install Caddy
    (`apt install caddy`), and put this site into `/etc/caddy/Caddyfile`, in
    place of the package's example site `:80` and next to the sites of other
@@ -211,7 +213,7 @@ Under **Settings → Notifications**:
   again, and when the daily upkeep fails. **Send test email** checks the
   settings.
 - **Slack:** the same alerts as a message in a channel, or to one member.
-  Admins enter only the **Slack ID**; the server's Slack app posts it
+  Superadmins enter only the **Slack ID**; the server's Slack app posts it
   ([below](#slack)). **Send test message** checks it. An alert counts as
   sent when email or Slack delivered it; when neither did, the worker tries
   again a minute later.
@@ -233,7 +235,7 @@ Once per installation, someone who may add apps to the Slack workspace:
 3. Set `SLACK_BOT_TOKEN` in the server's private `.env`
    ([Configuration](configuration.md#alerts)) and run `docker compose up -d`.
 
-Then an admin, under **Settings → Notifications → Slack**, enters the
+Then a superadmin, under **Settings → Notifications → Slack**, enters the
 **Slack ID**:
 
 - A channel: its ID is at the bottom of the channel's details (`C…`).
@@ -273,7 +275,7 @@ see):
 
 ## Settings from the command line
 
-What admins set under **Settings → Target**, **Settings → Notifications**
+What superadmins set under **Settings → Target**, **Settings → Notifications**
 and **Sources** can also be set on the server, without a browser, with
 `cli`. It runs the same code as the pages: the same checks, the same
 encryption, and an entry in the audit log with the actor `operator` and the
@@ -451,7 +453,7 @@ The `updater` service ([meldgrove/updater](https://github.com/meldgrove/updater)
 checks for new releases.
 
 Only **Stable** supports automatic installation. With a compatible updater
-and a refreshed host setup, administrators can confirm a single **Unstable**
+and a refreshed host setup, superadmins can confirm a single **Unstable**
 release candidate or the checked build of the current **main** commit.
 Both may contain untested features. The confirmation pins the version
 and image digest. Neither changes automatic updates. An unavailable build
@@ -481,7 +483,7 @@ all backup times and the daily upkeep: an update restarts `web` and
 apps have update windows of their own: each app's backup should finish
 before its app's `UPDATE_WINDOW`, because automatic updates run the app's
 migrations without anyone present ([Sources](sources.md#meldgrove-apps)).
-Admins see an update icon in the header and check the settings under
+Superadmins see an update icon in the header and check the settings under
 **Settings → Updates**.
 
 ### Setup on the server
@@ -509,7 +511,7 @@ The updater’s API installs versions and selects Stable. With
 app and to the updater, and the updater takes only requests that carry it.
 Without it, everything works as before, but anything on the app's Compose
 network can call the API. The token is recommended, not required. From
-updater 0.2.4, admins see a warning under **Settings → Updates** while it
+updater 0.2.4, superadmins see a warning under **Settings → Updates** while it
 is missing.
 
 For an installation that runs without it, as root in `/srv/backups`:

@@ -25,8 +25,9 @@ npm run dev
 - Web app: http://localhost:5173 (Vite, passes `/api` and `/-` to the server)
 - Server: http://localhost:3000
 - Keycloak: http://localhost:8114 (admin / admin), realm `backups`. Test
-  users share the password `backups-dev`. Only `grace@example.org` has an
-  assignment and the required `/backup-admins` group. Sign-in fails for
+  users share the password `backups-dev`. `grace@example.org` is an admin in
+  `/backup-admins` and `lin@example.org` is a superadmin in
+  `/backup-superadmins`. Sign-in fails for
   `ada@example.org` and `rita@example.org`. For an existing installation
   [review the actual subjects and app IDs](docs/configuration.md#sign-in-and-admins).
 - S3 storage (RustFS): endpoint http://localhost:9114, console

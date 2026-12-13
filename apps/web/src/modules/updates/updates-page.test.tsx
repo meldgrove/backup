@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { UpdatesPage } from "./updates-page";
 
 const admin = vi.hoisted(() => ({ value: false }));
-vi.mock("@/hooks/use-me", () => ({ useIsAdmin: () => admin.value }));
+vi.mock("@/hooks/use-me", () => ({ useIsSuperadmin: () => admin.value }));
 
 describe("UpdatesPage", () => {
   it("renders nothing once the admin role is gone, as AdminUpdates drops the update status", () => {

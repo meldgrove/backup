@@ -120,7 +120,7 @@ describe("the upkeep", { timeout: 120_000 }, () => {
   beforeEach(resetDatabase);
 
   it("puts back pack files that a prune removed while the bucket did not list their snapshot", async () => {
-    const admin = await createUser();
+    const admin = await createUser({ isSuperadmin: true });
     const { prefix } = await setUpTarget(admin);
     const repository = await openRepository(getDb());
     await backupCommandOutput(repository, {
@@ -161,7 +161,7 @@ describe("the upkeep", { timeout: 120_000 }, () => {
   });
 
   it("removes no data while the bucket does not list a snapshot a backup saved", async () => {
-    const admin = await createUser();
+    const admin = await createUser({ isSuperadmin: true });
     const { prefix } = await setUpTarget(admin);
     const repository = await openRepository(getDb());
     expect((await runUpkeep(admin)).status).toBe("succeeded");
@@ -192,7 +192,7 @@ describe("the upkeep", { timeout: 120_000 }, () => {
   });
 
   it("knows the snapshots saved since the previous upkeep before it stored a listing", async () => {
-    const admin = await createUser();
+    const admin = await createUser({ isSuperadmin: true });
     const { prefix } = await setUpTarget(admin);
     expect((await runUpkeep(admin)).status).toBe("succeeded");
     // As after the update that brought the stored listing.
@@ -207,7 +207,7 @@ describe("the upkeep", { timeout: 120_000 }, () => {
   });
 
   it("does not miss the snapshots it forgot before it was cut short", async () => {
-    const admin = await createUser();
+    const admin = await createUser({ isSuperadmin: true });
     await setUpTarget(admin);
     const repository = await openRepository(getDb());
     const tag = sourceTag(randomUUID());
@@ -223,7 +223,7 @@ describe("the upkeep", { timeout: 120_000 }, () => {
   });
 
   it("removes data again after a week, and puts it back once the snapshot is listed again", async () => {
-    const admin = await createUser();
+    const admin = await createUser({ isSuperadmin: true });
     const { prefix } = await setUpTarget(admin);
     const repository = await openRepository(getDb());
     expect((await runUpkeep(admin)).status).toBe("succeeded");

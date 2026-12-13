@@ -44,7 +44,7 @@ function readClaim(claims: Record<string, unknown>, name: string): unknown {
   return value;
 }
 
-async function member(policy: StaffPolicy, claims: Record<string, unknown>, accessToken?: string) {
+async function groupRole(policy: StaffPolicy, claims: Record<string, unknown>, accessToken?: string) {
   let profile = claims;
   if (policy.source === "userinfo") {
     if (!accessToken) return false;
@@ -68,11 +68,9 @@ async function member(policy: StaffPolicy, claims: Record<string, unknown>, acce
     if (profile.sub !== claims.sub) return false;
   }
   const groups = readClaim(profile, config().OIDC_GROUPS_CLAIM);
-  return (
-    Array.isArray(groups) &&
-    groups.every((item) => typeof item === "string") &&
-    config().adminGroups.some((group) => groups.includes(group))
-  );
+  if (!Array.isArray(groups) || !groups.every((item) => typeof item === "string")) return false;
+  if (config().superadminGroups.some((group) => groups.includes(group))) return "superadmin";
+  return config().adminGroups.some((group) => groups.includes(group)) ? "admin" : false;
 }
 
 /**
@@ -105,9 +103,11 @@ export async function staffProfile(tokens: { idToken?: string; accessToken?: str
   const expiresAt = new Date(
     Math.min(exp, iat + policy.maxAgeSeconds, Date.now() / 1000 + policy.maxAgeSeconds) * 1000,
   );
-  const allowed =
+  const role =
     expiresAt > new Date() &&
-    (policy.mode === "local" || (await member(policy, claims, tokens.accessToken).catch(() => false)));
+    (policy.mode === "local"
+      ? "local"
+      : await groupRole(policy, claims, tokens.accessToken).catch(() => false));
   return db.transaction(async (tx) => {
     const [live] = await tx
       .select()
@@ -119,10 +119,13 @@ export async function staffProfile(tokens: { idToken?: string; accessToken?: str
     if (!link) return null;
     const [user] = await tx.select().from(users).where(eq(users.id, link.userId)).for("update");
     if (!user || user.adminSource !== (policy.mode === "groups" ? "group" : "local")) return null;
-    if (!allowed) {
+    if (!role) {
       await tx.delete(sessions).where(eq(sessions.userId, user.id));
       if (policy.mode === "groups")
-        await tx.update(users).set({ isAdmin: false, updatedAt: new Date() }).where(eq(users.id, user.id));
+        await tx
+          .update(users)
+          .set({ isAdmin: false, isSuperadmin: false, directoryExpiresAt: null, updatedAt: new Date() })
+          .where(eq(users.id, user.id));
       await audit(tx, null, {
         action: "staff.denied",
         entityType: "user",
@@ -131,16 +134,22 @@ export async function staffProfile(tokens: { idToken?: string; accessToken?: str
       });
       return null;
     }
-    if (!user.isAdmin) {
-      if (policy.mode !== "groups") return null;
-      await tx.update(users).set({ isAdmin: true, updatedAt: new Date() }).where(eq(users.id, user.id));
-      await audit(tx, null, {
-        action: "staff.verified",
-        entityType: "user",
-        entityId: user.id,
-        summary: "Verified group membership for an assigned administrator",
-      });
-    }
+    if (policy.mode === "groups") {
+      const isSuperadmin = role === "superadmin";
+      await tx
+        .update(users)
+        .set({ isAdmin: true, isSuperadmin, directoryExpiresAt: expiresAt, updatedAt: new Date() })
+        .where(eq(users.id, user.id));
+      if (!user.isAdmin || user.isSuperadmin !== isSuperadmin) {
+        await tx.delete(sessions).where(eq(sessions.userId, user.id));
+        await audit(tx, null, {
+          action: "staff.verified",
+          entityType: "user",
+          entityId: user.id,
+          summary: isSuperadmin ? "Verified superadmin membership" : "Verified admin membership",
+        });
+      }
+    } else if (!user.isAdmin || user.isSuperadmin !== (link.role === "superadmin")) return null;
     request.staff = { userId: user.id, revision, expiresAt };
     return {
       sub,

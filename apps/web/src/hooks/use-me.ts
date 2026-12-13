@@ -15,6 +15,6 @@ export function useMaybeMe(): Me | undefined {
 }
 
 /** Only admins sign in; the check covers a role that changes while the app is open. */
-export function useIsAdmin(): boolean {
-  return useMe().isAdmin;
+export function useIsSuperadmin(): boolean {
+  return useMe().isSuperadmin;
 }

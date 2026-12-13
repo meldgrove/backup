@@ -2,8 +2,8 @@ import { z } from "zod";
 import { idSchema, pageQuerySchema } from "./common";
 
 /**
- * The signed-in person. Only admins sign in: backups hold every source's
- * data, so the app has no other role.
+ * Admins and superadmins can sign in. Both have isAdmin, and only
+ * explicitly designated superadmins have isSuperadmin.
  */
 export const meSchema = z.object({
   id: idSchema,
@@ -11,6 +11,7 @@ export const meSchema = z.object({
   name: z.string(),
   image: z.string().nullable(),
   isAdmin: z.boolean(),
+  isSuperadmin: z.boolean(),
 });
 export type Me = z.infer<typeof meSchema>;
 

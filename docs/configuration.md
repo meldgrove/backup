@@ -19,21 +19,27 @@ alerts) is set up in the app: on its pages, or on the server with
 
 ## Sign-in and admins
 
-Backups has one staff role, administrator. Sign-in stays locked until a server
-operator assigns at least one administrator. This applies to upgrades too.
+Admins can monitor, run and cancel backups, browse snapshots and download
+backed-up files. Superadmins also manage sources, agents, the target,
+recovery kit, notifications, Hub connections and software updates. Only
+superadmins see the audit log.
+
+Sign-in stays locked until a server operator assigns at least one
+administrator. Existing admins keep ordinary access after upgrade.
 An address in `ADMIN_EMAILS` no longer grants access. Remove that variable
 and the obsolete `OIDC_PKCE` and `OIDC_REQUIRE_EMAIL_VERIFIED` switches.
 Use HTTPS in production and a provider with discovery, PKCE and signed ID
 tokens. Register the callback above.
 
-| Variable             | Default                | Meaning                                                                        |
-| -------------------- | ---------------------- | ------------------------------------------------------------------------------ |
-| `ADMIN_GROUPS`       |                        | Comma-separated exact names, e.g. `/backup-admins`. Required in group mode.    |
-| `OIDC_GROUPS_CLAIM`  | `groups`               | Array of group names. A dotted name reads a nested claim.                      |
-| `OIDC_PROVIDER_NAME` | `single sign-on`       | Shown on the sign-in button.                                                   |
-| `OIDC_SCOPES`        | `openid email profile` | Keep `openid`. Include the provider's group scope if necessary.                |
-| `SESSION_HOURS`      | `12`                   | Upper limit on browser sessions. The shorter identity limits below also apply. |
-| `APP_NAME`           | `Backups`              | Name in the browser and on the sign-in page.                                   |
+| Variable             | Default                | Meaning                                                                                  |
+| -------------------- | ---------------------- | ---------------------------------------------------------------------------------------- |
+| `ADMIN_GROUPS`       |                        | Comma-separated exact names, e.g. `/backup-admins`. For ordinary admins in group mode.   |
+| `SUPERADMIN_GROUPS`  |                        | Dedicated groups, e.g. `/backup-superadmins`. A mapped member qualifies as a superadmin. |
+| `OIDC_GROUPS_CLAIM`  | `groups`               | Array of group names. A dotted name reads a nested claim.                                |
+| `OIDC_PROVIDER_NAME` | `single sign-on`       | Shown on the sign-in button.                                                             |
+| `OIDC_SCOPES`        | `openid email profile` | Keep `openid`. Include the provider's group scope if necessary.                          |
+| `SESSION_HOURS`      | `12`                   | Upper limit on browser sessions. The shorter identity limits below also apply.           |
+| `APP_NAME`           | `Backups`              | Name in the browser and on the sign-in page.                                             |
 
 ### Review and assign administrators
 
@@ -62,10 +68,15 @@ tokens. Register the callback above.
    ```
 
    Group mode requires **both** assignment and membership in an allowed
-   group. Choose exactly one source, `id_token` or `userinfo`. A missing
+   group. Configure at least one of `ADMIN_GROUPS` or `SUPERADMIN_GROUPS`.
+   Use separate groups. Keep superadmin groups outside IAM provisioning,
+   including team and profile grants. A member of both receives superadmin
+   access. Choose exactly one source, `id_token` or `userinfo`. A missing
    claim, mismatched subject or unavailable group service denies sign-in.
    For a provider without usable groups choose `"mode":"local"` and omit
-   `source`. Only the operator's assigned administrators can sign in.
+   `source`. Add `"role":"superadmin"` to each elevated entry in `admins`.
+   An omitted role or `"role":"admin"` grants ordinary access. Keep the
+   explicit role on every review. In group mode omit `role` entirely.
    Both modes always require OIDC.
 
 3. Include every assigned or active administrator in `admins` or put their
@@ -90,6 +101,15 @@ tokens. Register the callback above.
    was issued, or at token expiry if earlier. Sessions cannot refresh in
    place. During an outage existing sessions last at most this long.
    For immediate removal apply an updated mapping.
+
+### Designate or recover a superadmin
+
+With server access, verify the subject and review the full roster as above.
+Use the existing app user ID. In local mode set the entry's role to
+`superadmin`. In group mode configure the dedicated group, restart the web
+service and add the person at the provider. Run plan and apply, then sign
+in and check access to the audit log. This also works when no superadmin
+can sign in. A rollback cannot restore a revoked local superadmin grant.
 
 ### Change providers or group rules
 
@@ -124,7 +144,7 @@ review and apply a corrected mapping instead.
 ## Alerts
 
 The email settings and the heartbeat URL are set in the app (**Settings →
-Notifications**). Slack needs one value here, so that admins only enter a
+Notifications**). Slack needs one value here, so that superadmins only enter a
 Slack ID.
 
 | Variable          | Default | Meaning                                                                                                                                                                                                         |
@@ -164,3 +184,28 @@ Slack ID.
 | `SENTRY_ENVIRONMENT`        | `NODE_ENV`              |                                                                  |
 | `SENTRY_RELEASE`            | `backups@<APP_VERSION>` |                                                                  |
 | `SENTRY_TRACES_SAMPLE_RATE` | `0`                     | Share of requests and page loads traced, 0 to 1.                 |
+
+## Switch between Meldgrove apps
+
+Set `HUB_ORIGIN` to the exact HTTPS origin of Hub, for example
+`https://hub.example.invalid`. In Hub set `BACKUPS_ORIGIN` to the
+HTTPS origin of Backups. Use different origins without paths or trailing
+slashes. Restart both apps. Keep request and response bodies out of
+logs. Both servers must reach `POST /api/v1/hooks/switcher` on the other.
+
+The same account must be an explicitly assigned superadmin in both apps.
+Both clients must receive the same OpenID Connect issuer and subject.
+In **Updates**, find **App switcher**, verify the Hub address
+and choose **Create connection code**. Within ten minutes, enter the
+code in **Hub → Administration → App switcher** for this installation.
+
+People can now open the sidebar switcher in any connected app. The menu
+includes only destinations that confirm current access for that person.
+The servers share the issuer and subject for this check. Each destination
+still checks sign-in and access. An unavailable app stays hidden.
+Switching grants no access to records or AI clients. Personal session
+links are no longer used.
+
+A superadmin can disconnect from either app. If a server is offline,
+disconnect its remaining entry before reconnecting. For more detail see
+[Hub's setup guide](https://github.com/meldgrove/hub/blob/main/docs/app-switching.md).

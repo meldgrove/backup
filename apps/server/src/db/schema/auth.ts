@@ -28,6 +28,8 @@ export const users = pgTable(
     image: text("image"),
     /** Checked again at every sign-in; people who are no longer admins lose their sessions. */
     isAdmin: boolean("is_admin").notNull().default(false),
+    isSuperadmin: boolean("is_superadmin").notNull().default(false),
+    directoryExpiresAt: timestamp("directory_expires_at", { withTimezone: true }),
     /** Reviewed local assignment or a group check. Legacy email grants never authorize sign-in. */
     adminSource: text("admin_source"),
     lastSignInAt: timestamp("last_sign_in_at", { withTimezone: true }),
@@ -45,7 +47,7 @@ export type StaffPolicy = {
   maxAgeSeconds: number;
   directory: string | null;
 };
-export type StaffBinding = { userId: string; subject: string };
+export type StaffBinding = { userId: string; subject: string; role?: "admin" | "superadmin" };
 
 export const staffRevisions = pgTable(
   "staff_revisions",

@@ -31,6 +31,7 @@ const issuer = z
   );
 const subject = z.string().regex(/^[\x21-\x7e]{1,255}$/);
 const base = { issuer, clientId: z.string().min(1), maxAgeSeconds: z.int().min(60).max(3600) };
+const role = z.enum(["admin", "superadmin"]).optional();
 const mapping = z.strictObject({
   policy: z.discriminatedUnion("mode", [
     z.strictObject({ ...base, mode: z.literal("groups"), source: z.enum(["id_token", "userinfo"]) }),
@@ -39,8 +40,8 @@ const mapping = z.strictObject({
   legacyIssuer: issuer.optional(),
   admins: z.array(
     z.union([
-      z.strictObject({ userId: z.uuid(), subject, enable: z.literal(true).optional() }),
-      z.strictObject({ email: z.email().max(254).toLowerCase(), subject }),
+      z.strictObject({ userId: z.uuid(), subject, role, enable: z.literal(true).optional() }),
+      z.strictObject({ email: z.email().max(254).toLowerCase(), subject, role }),
     ]),
   ),
   unassigned: z.array(z.uuid()).default([]),
@@ -50,7 +51,13 @@ const refused = (message: string) => new AppError(409, "staff_mapping", message)
 
 async function roster(tx: Tx) {
   return tx
-    .select({ id: users.id, email: users.email, admin: users.isAdmin, source: users.adminSource })
+    .select({
+      id: users.id,
+      email: users.email,
+      admin: users.isAdmin,
+      superadmin: users.isSuperadmin,
+      source: users.adminSource,
+    })
     .from(users)
     .orderBy(users.id);
 }
@@ -75,6 +82,7 @@ async function review(
     throw refused("Unknown or duplicate unassigned user.");
   const subjects = new Map<string, string | null>();
   for (const admin of input.admins) {
+    if (admin.role && policy.mode === "groups") throw refused("Assign group roles at the provider.");
     if (subjects.has(admin.subject)) throw refused("Duplicate subject.");
     if ("email" in admin) {
       if (knownEmails.has(admin.email)) throw refused("Duplicate email. Use the existing app user ID.");
@@ -128,13 +136,16 @@ async function activate(tx: Tx, policy: StaffPolicy, links: StaffBinding[], prev
   await tx.delete(sessions);
   await tx.delete(verifications);
   await tx.delete(accounts).where(eq(accounts.providerId, "oidc"));
-  await tx.update(users).set({ isAdmin: false, adminSource: null });
+  await tx
+    .update(users)
+    .set({ isAdmin: false, isSuperadmin: false, directoryExpiresAt: null, adminSource: null });
   for (const link of links) {
     await tx.insert(accounts).values({ providerId: "oidc", accountId: link.subject, userId: link.userId });
     await tx
       .update(users)
       .set({
         isAdmin: policy.mode === "local",
+        isSuperadmin: policy.mode === "local" && link.role === "superadmin",
         adminSource: policy.mode === "local" ? "local" : "group",
         updatedAt: new Date(),
       })
@@ -190,6 +201,21 @@ export async function staffCommand(args: string[], io: CliIo) {
       // Never reactivate an administrator removed during a cutover.
       const retained = new Set(current.links.map((link) => link.userId));
       const links = previous.links.filter((link) => retained.has(link.userId));
+      if (
+        previous.policy.mode === "local" &&
+        links.some(
+          (link) =>
+            link.role === "superadmin" &&
+            !(
+              current.policy.issuer === previous.policy.issuer &&
+              current.links.some(
+                (item) =>
+                  item.userId === link.userId && item.subject === link.subject && item.role === "superadmin",
+              )
+            ),
+        )
+      )
+        throw refused("Rollback would restore a removed superadmin role. Review a new mapping.");
       if (!links.length) throw refused("No prior administrator is still assigned. Review a new mapping.");
       await tx.update(staffRevisions).set({ active: false }).where(eq(staffRevisions.id, current.id));
       revision = await activate(tx, previous.policy, links, previous.previousId);
@@ -202,6 +228,9 @@ export async function staffCommand(args: string[], io: CliIo) {
           policy,
           legacyIssuer: input.data.legacyIssuer,
           admins: input.data.admins.map((item) => ("userId" in item ? item.userId : "new")),
+          roles: input.data.admins.map((item) =>
+            policy.mode === "groups" ? "provider" : (item.role ?? "admin"),
+          ),
           unassigned: input.data.unassigned,
         };
       if (hash !== value) throw refused("Mapping, configuration or users changed. Review a new plan.");
@@ -218,8 +247,8 @@ export async function staffCommand(args: string[], io: CliIo) {
             .insert(users)
             .values({ email: admin.email, name: admin.email })
             .returning({ id: users.id });
-          links.push({ userId: user!.id, subject: admin.subject });
-        } else links.push({ userId: admin.userId, subject: admin.subject });
+          links.push({ userId: user!.id, subject: admin.subject, role: admin.role });
+        } else links.push({ userId: admin.userId, subject: admin.subject, role: admin.role });
       }
       revision = await activate(tx, policy, links, current?.id);
     }

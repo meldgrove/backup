@@ -456,7 +456,13 @@ export const sourceSchema = z.discriminatedUnion("kind", [
 ]);
 export type Source = z.infer<typeof sourceSchema>;
 
-export const sourceListSchema = z.object({ items: z.array(sourceSchema) });
+/** Admins can operate backups without seeing connection settings or credential hints. */
+export const sourceReadSchema = z.union([
+  sourceSchema,
+  z.object({ ...sourceBase, kind: sourceKindSchema, config: z.null(), agent: z.null() }),
+]);
+export type SourceRead = z.infer<typeof sourceReadSchema>;
+export const sourceListSchema = z.object({ items: z.array(sourceReadSchema) });
 export type SourceList = z.infer<typeof sourceListSchema>;
 
 const inputBase = {

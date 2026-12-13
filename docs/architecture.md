@@ -332,7 +332,8 @@ verifies the ID token. `auth/sign-in.ts` checks the issuer, subject, age
 and group policy against the [reviewed mapping](configuration.md#sign-in-and-admins).
 The callback and session belong to one mapping revision. Changes through
 `cli staff` revoke the old revision. Provider tokens are never saved.
-Every `/api/v1` route requires an admin. Changes need the app's own
+Staff routes require an admin. Integration settings, audit logs, software
+updates and management of Hub connections require a superadmin. Changes need the app's own
 `Origin`. Changes and downloads are in the audit log.
 
 ## The operator command

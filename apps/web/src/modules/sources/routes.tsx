@@ -1,7 +1,7 @@
 import { createRoute, type AnyRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { sourceKindSchema } from "@backups/shared/api/sources";
-import { appRoute } from "@/routes/app";
+import { appRoute, requireSuperadmin } from "@/routes/app";
 import { EditSourcePage, NewSourcePage } from "./source-form-page";
 import { SourcePage } from "./source-page";
 import { SourcesPage } from "./sources-page";
@@ -15,6 +15,7 @@ const sourcesRoute = createRoute({
 const newSourceRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/sources/new",
+  beforeLoad: requireSuperadmin(),
   validateSearch: z.object({ kind: sourceKindSchema.optional().catch(undefined) }),
   component: function NewSourceRoute() {
     const { kind } = newSourceRoute.useSearch();
@@ -34,6 +35,7 @@ const sourceRoute = createRoute({
 const editSourceRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/sources/$id/edit",
+  beforeLoad: requireSuperadmin(),
   component: function EditSourceRoute() {
     const { id } = editSourceRoute.useParams();
     return <EditSourcePage key={id} id={id} />;

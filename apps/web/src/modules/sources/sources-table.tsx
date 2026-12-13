@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@meldgrove/ui/table";
-import { SOURCE_KIND_LABELS, type Source } from "@backups/shared/api/sources";
+import { SOURCE_KIND_LABELS, type SourceRead } from "@backups/shared/api/sources";
 import { SourceStatusBadge } from "@/components/status";
 import { When } from "@/components/when";
 import { useT } from "@/i18n";
@@ -9,7 +9,7 @@ import { messages } from "./messages";
 import { BackUpNowButton, useScheduleText } from "./parts";
 
 /** Sources with their state; scrolls sideways on small screens. */
-export function SourcesTable({ sources, showSchedule }: { sources: Source[]; showSchedule?: boolean }) {
+export function SourcesTable({ sources, showSchedule }: { sources: SourceRead[]; showSchedule?: boolean }) {
   const t = useT(messages);
   const format = useFormatter();
   const scheduleText = useScheduleText();

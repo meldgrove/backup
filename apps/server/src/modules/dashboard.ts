@@ -7,13 +7,13 @@ import type { AppEnv } from "../http/env";
 import { requireAdmin } from "../http/middleware";
 import { notificationsView } from "../alerts/notify";
 import { latestRun, runView, selectRuns } from "../runs/service";
-import { listSourceRows, sourceViews } from "../sources/service";
+import { listSourceRows, sourceViews, visibleSource } from "../sources/service";
 import { targetView } from "../target/target";
 
 const router = new Hono<AppEnv>();
 
 router.get("/dashboard", async (c) => {
-  requireAdmin(c);
+  const { isSuperadmin } = requireAdmin(c);
   const db = getDb();
   const [sources, target, maintenance, selfBackup, recent, notifications] = await Promise.all([
     listSourceRows(db).then((rows) => sourceViews(db, rows)),
@@ -86,12 +86,12 @@ router.get("/dashboard", async (c) => {
     attention.push({ level: "info", message: "Add the first source.", link: "/sources/new" });
   }
   const body: Dashboard = {
-    sources,
-    target,
+    sources: sources.map((source) => visibleSource(source, isSuperadmin)),
+    target: isSuperadmin ? target : null,
     maintenance,
     selfBackup,
     recentRuns: recent.map((row) => runView(row.run, row.sourceName, row.sourceKind)),
-    attention,
+    attention: isSuperadmin ? attention : attention.filter((item) => item.link?.startsWith("/runs/")),
   };
   return c.json(body);
 });

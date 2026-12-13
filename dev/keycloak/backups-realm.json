@@ -7,6 +7,10 @@
   "loginWithEmailAllowed": true,
   "groups": [
     {
+      "name": "backup-superadmins",
+      "path": "/backup-superadmins"
+    },
+    {
       "name": "backup-admins",
       "path": "/backup-admins"
     },
@@ -89,6 +93,23 @@
         }
       ],
       "groups": ["/staff", "/backup-admins"]
+    },
+    {
+      "id": "407b3fc6-c1e6-41f0-b1a6-6b98fee64814",
+      "username": "lin",
+      "enabled": true,
+      "email": "lin@example.org",
+      "emailVerified": true,
+      "firstName": "Lin",
+      "lastName": "Chen",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "backups-dev",
+          "temporary": false
+        }
+      ],
+      "groups": ["/staff", "/backup-superadmins"]
     },
     {
       "id": "407b3fc6-c1e6-41f0-b1a6-6b98fee64813",

@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { switchAccess, switchIdentity } from "../switch-access";
 import { runCli } from "../cli/main";
 import { resetConfigForTests } from "../config";
 import { getDb } from "../db/client";
@@ -131,6 +132,7 @@ describe("staff sign-in and provider migration", () => {
   beforeEach(async () => {
     await resetDatabase();
     vi.stubEnv("ADMIN_GROUPS", groups[0]);
+    vi.stubEnv("SUPERADMIN_GROUPS", "");
     vi.stubEnv("ADMIN_EMAILS", email);
     configure(issuer);
     overrides = {};
@@ -158,6 +160,51 @@ describe("staff sign-in and provider migration", () => {
         })
       ).status,
     ).toBe(400);
+  });
+  it("keeps local admins at their role and refuses rollback to a revoked superadmin grant", async () => {
+    const identity = { issuer, subject };
+    const normal = await createUser({ email });
+    const mapping = { policy: policy(), admins: [{ userId: normal.id, subject }] };
+    await apply(mapping);
+    expect(await switchIdentity(normal.id)).toEqual(identity);
+    expect(await switchAccess(identity)).toBe("user");
+    expect(await switchAccess({ ...identity, issuer: issuer + "/other" })).toBeNull();
+    expect((await login()).body).toMatchObject({ isAdmin: true, isSuperadmin: false });
+    await apply({ ...mapping, admins: [{ userId: normal.id, subject, role: "superadmin" }] });
+    expect(await switchAccess(identity)).toBe("superadmin");
+    const cookie = await (await pending())();
+    expect((await me(cookie)).body).toMatchObject({ isAdmin: true, isSuperadmin: true });
+    const { revision } = await apply(mapping);
+    expect((await me(cookie)).status).toBe(401);
+    await staff(["rollback", "--revision", revision], undefined, 1);
+    expect(await switchAccess(identity)).toBe("user");
+    await apply({ policy: policy(), admins: [], unassigned: [normal.id] });
+    expect(await switchIdentity(normal.id)).toBeNull();
+    expect(await switchAccess(identity)).toBeNull();
+  });
+  it("requires a fresh superadmin group and drops earlier sessions on demotion", async () => {
+    const identity = { issuer, subject };
+    vi.stubEnv("SUPERADMIN_GROUPS", "/backup-superadmins");
+    configure(issuer);
+    await staff(["plan"], { ...initial(), admins: [{ email, subject, role: "superadmin" }] }, 1);
+    await apply(initial());
+    expect(await switchAccess(identity)).toBeNull();
+    overrides = { groups: [...groups, "/backup-superadmins"] };
+    const cookie = await (await pending())();
+    expect((await me(cookie)).body.isSuperadmin).toBe(true);
+    expect(await switchAccess(identity)).toBe("superadmin");
+    overrides = {};
+    expect((await login()).body.isSuperadmin).toBe(false);
+    expect((await me(cookie)).status).toBe(401);
+    await getDb().delete(sessions);
+    expect(await switchAccess(identity)).toBe("user");
+    await getDb()
+      .update(users)
+      .set({ directoryExpiresAt: new Date(1) });
+    expect(await switchAccess(identity)).toBeNull();
+    overrides = { groups: [] };
+    expect((await login()).status).toBe(401);
+    expect(await switchAccess(identity)).toBeNull();
   });
   it("enforces signed token, issuer, audience, party, nonce, issue time and expiry", async () => {
     await apply(initial());

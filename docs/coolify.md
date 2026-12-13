@@ -27,7 +27,7 @@ variable is described in [Configuration](configuration.md).
    such as `0.1`, see [Automatic updates](#automatic-updates)), `APP_URL`
    (the domain), `DATABASE_URL` (the database's internal URL), a new
    `AUTH_SECRET` and a new `ENCRYPTION_KEY` (each `openssl rand -base64 32`),
-   the `OIDC_*` values, `ADMIN_GROUPS` for group mode,
+   the `OIDC_*` values, `ADMIN_GROUPS` and `SUPERADMIN_GROUPS` for group mode,
    `TZ`, and `UPDATER_TOKEN` (`openssl rand -hex 32`; recommended, see
    [Protect the update service](#protect-the-update-service)).
 6. **Deploy**, then [review the administrators](configuration.md#sign-in-and-admins)
@@ -81,7 +81,7 @@ With `UPDATER_TOKEN` set, `compose.coolify.yaml` gives the same token to
 the app and to the updater, and the updater's API takes only requests that
 carry it. Without it, everything works as before, but anything on the
 resource's Docker network can install versions through the API. The token is
-recommended, not required. From updater 0.2.4, admins see a warning under
+recommended, not required. From updater 0.2.4, superadmins see a warning under
 **Settings → Updates** while it is missing.
 
 For a resource that runs without it:

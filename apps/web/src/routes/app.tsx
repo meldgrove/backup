@@ -38,10 +38,10 @@ export async function requireSignIn({
   }
 }
 
-/** `beforeLoad` of admin pages: others see "not found" (the server enforces access too; only admins sign in). */
-export function requireAdmin() {
+/** `beforeLoad` of superadmin pages: others see "not found" (the server enforces access too; only admins sign in). */
+export function requireSuperadmin() {
   return async ({ context }: { context: { queryClient: QueryClient } }) => {
     const me = await context.queryClient.ensureQueryData(meQuery);
-    if (!me.isAdmin) throw notFound();
+    if (!me.isSuperadmin) throw notFound();
   };
 }

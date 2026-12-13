@@ -19,6 +19,7 @@ router.get("/me", (c) => {
     name: principal.name || principal.email,
     image: principal.image,
     isAdmin: principal.isAdmin,
+    isSuperadmin: principal.isSuperadmin,
   };
   return c.json(body);
 });

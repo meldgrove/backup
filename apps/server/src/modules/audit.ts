@@ -4,12 +4,12 @@ import { auditListQuerySchema, type AuditList } from "@backups/shared/api/users"
 import { getDb } from "../db/client";
 import { auditLog } from "../db/schema";
 import type { AppEnv } from "../http/env";
-import { queryOf, requireAdmin } from "../http/middleware";
+import { queryOf, requireSuperadmin } from "../http/middleware";
 
 const router = new Hono<AppEnv>();
 
 router.get("/audit", async (c) => {
-  requireAdmin(c);
+  requireSuperadmin(c);
   const query = queryOf(c, auditListQuerySchema);
   const db = getDb();
   const rows = await db

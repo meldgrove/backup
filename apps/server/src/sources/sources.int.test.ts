@@ -24,8 +24,45 @@ const KEY = JSON.stringify({
 describe("sources", () => {
   beforeEach(resetDatabase);
 
+  it("keeps operational access for admins and hides settings, credentials and audit events", async () => {
+    const superadmin = await createUser({ isSuperadmin: true });
+    const normal = await createUser();
+    const userId = normal.id;
+    const created = await request("POST", "/api/v1/sources", {
+      userId: superadmin.id,
+      body: { kind: "app", name: "Tickets", schedule, retention: DEFAULT_RETENTION },
+    });
+    expect(created.status).toBe(201);
+    const id = created.body.source.id as string;
+    for (const [method, path] of [
+      ["GET", "audit"],
+      ["GET", "target"],
+      ["GET", "target/recovery-kit"],
+      ["GET", "notifications"],
+      ["PUT", "notifications"],
+      ["POST", "sources"],
+      ["PUT", "sources/" + id],
+      ["DELETE", "sources/" + id],
+      ["POST", "sources/" + id + "/token"],
+      ["POST", "sources/" + id + "/test"],
+      ["GET", "switcher/settings"],
+      ["POST", "switcher"],
+    ] as const) {
+      const response = await request(method, "/api/v1/" + path, { userId });
+      expect(response.status, path).toBe(403);
+    }
+    const dashboard = await request("GET", "/api/v1/dashboard", { userId });
+    expect(dashboard.body.target).toBeNull();
+    const list = await request("GET", "/api/v1/sources", { userId });
+    const source = await request("GET", "/api/v1/sources/" + id, { userId });
+    for (const item of [dashboard.body.sources[0], list.body.items[0], source.body]) {
+      expect(item).toMatchObject({ id, name: "Tickets", agent: null, config: null });
+    }
+    expect((await request("GET", "/api/v1/runs", { userId })).status).toBe(200);
+  });
+
   it("keeps a custom retention and reads one saved before the last and hourly counts as 0", async () => {
-    const admin = await createUser();
+    const admin = await createUser({ isSuperadmin: true });
     const retention = { last: 5, hourly: 24, daily: 7, weekly: 0, monthly: 0, yearly: 0 };
     const created = await request("POST", "/api/v1/sources", {
       userId: admin.id,
@@ -63,7 +100,7 @@ describe("sources", () => {
   });
 
   it("checks each kind's settings and never answers with secrets", async () => {
-    const admin = await createUser();
+    const admin = await createUser({ isSuperadmin: true });
     const badKey = await request("POST", "/api/v1/sources", {
       userId: admin.id,
       body: {
@@ -163,7 +200,7 @@ describe("sources", () => {
   });
 
   it("saves the files a source skips, and reads none for a source saved before", async () => {
-    const admin = await createUser();
+    const admin = await createUser({ isSuperadmin: true });
     const skip = {
       videos: true,
       fileTypes: [".PSD"],
@@ -236,7 +273,7 @@ describe("sources", () => {
   });
 
   it("saves a GitHub source of an organization, and reads one saved before as its repositories", async () => {
-    const admin = await createUser();
+    const admin = await createUser({ isSuperadmin: true });
     const body = {
       kind: "github",
       name: "Code",
@@ -272,7 +309,7 @@ describe("sources", () => {
   });
 
   it("replaces an agent token: the old one stops working", async () => {
-    const admin = await createUser();
+    const admin = await createUser({ isSuperadmin: true });
     const created = await request("POST", "/api/v1/sources", {
       userId: admin.id,
       body: { kind: "app", name: "Helpdesk", schedule, retention: DEFAULT_RETENTION },
@@ -298,7 +335,7 @@ describe("sources", () => {
   });
 
   it("deletes a source and, when asked, forgets its snapshots", async () => {
-    const admin = await createUser();
+    const admin = await createUser({ isSuperadmin: true });
     await setUpTarget(admin);
     const keep = await request("POST", "/api/v1/sources", {
       userId: admin.id,

@@ -111,22 +111,20 @@ services:
 
   # Automatic updates and the update button of superadmins (docs/deployment.md).
   # It installs nothing until the server runs `updater host-setup`: then
-  # for each Stable installation the
+  # for each installation the
   # server writes the version into BACKUPS_VERSION, pulls it, runs
   # `docker compose up --wait`, and goes back to the version before when it
   # does not become healthy. Only the app reaches its API: never publish a
   # port.
   # With UPDATER_TOKEN set, its API takes only requests that carry the token.
   updater:
-    image: ghcr.io/meldgrove/updater:${UPDATER_VERSION:-0.2}
+    image: ghcr.io/meldgrove/updater:${UPDATER_VERSION:-0.3.1}
     restart: unless-stopped
     environment:
       IMAGE: *image
       VERSION_VARIABLE: BACKUPS_VERSION
       API_TOKEN: ${UPDATER_TOKEN:-}
-      # A stable release installs once it has been out this long; every
-      # automatic install only inside the window, if one is set (e.g.
-      # 02:00-05:00, in the time zone TZ).
+      # The delay applies to Stable mode. All automatic modes respect the window.
       COOLDOWN: ${UPDATE_COOLDOWN:-3d}
       WINDOW: ${UPDATE_WINDOW:-}
       TZ: ${TZ:-UTC}

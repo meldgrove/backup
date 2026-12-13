@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { startFakeUpdater, updaterStatus, type FakeUpdater } from "@meldgrove/ui/updates/testing";
 import { resetConfigForTests } from "../config";
+import { getDb } from "../db/client";
+import { auditLog } from "../db/schema";
 import { createUser, request, resetDatabase } from "../test/helpers";
 
 vi.mock("../auth/resolve", () => import("../test/resolve-mock"));
@@ -46,7 +48,7 @@ describe("updates API", () => {
       ["GET", "/api/v1/admin/updates"],
       ["POST", "/api/v1/admin/updates/check", {}],
       ["POST", "/api/v1/admin/updates/install", { version: "0.2.1" }],
-      ["POST", "/api/v1/admin/updates/channel", { channel: "preview" }],
+      ["POST", "/api/v1/admin/updates/channel", { channel: "main" }],
     ];
     for (const [method, path, body] of paths) {
       expect((await request(method, path, { body })).status).toBe(401);
@@ -68,6 +70,40 @@ describe("updates API", () => {
     expect(updater.calls).toEqual([
       { method: "GET", path: "/v1/status", body: null, authorization: `Bearer ${TOKEN}` },
     ]);
+  });
+
+  const channels = ["stable", "unstable", "main", "manual"] as const;
+  it.each(channels)("saves and audits the %s update mode", async (channel) => {
+    const admin = await createUser({ isSuperadmin: true });
+    const status = updaterStatus({
+      channels: [...channels],
+      channel,
+      automatic: channel !== "manual",
+      available: null,
+    });
+    updater.respond(() => ({ body: status }));
+    const response = await request("POST", "/api/v1/admin/updates/channel", {
+      userId: admin.id,
+      body: { channel },
+    });
+    expect(response.status).toBe(200);
+    expect(response.body.updater).toEqual(status);
+    expect(updater.calls).toEqual([
+      { method: "POST", path: "/v1/channel", body: { channel }, authorization: `Bearer ${TOKEN}` },
+    ]);
+    expect(await getDb().select().from(auditLog)).toMatchObject([
+      { actorId: admin.id, action: "update.channel", entityId: channel },
+    ]);
+  });
+
+  it("audits neither Preview nor a channel the updater did not confirm", async () => {
+    const admin = await createUser({ isSuperadmin: true });
+    const change = (channel: string) =>
+      request("POST", "/api/v1/admin/updates/channel", { userId: admin.id, body: { channel } });
+    expect((await change("preview")).status).toBe(400);
+    expect(updater.calls).toEqual([]);
+    expect((await change("main")).status).toBe(409);
+    expect(await getDb().select().from(auditLog)).toEqual([]);
   });
 
   it("sends an installation with its version, and checks the version first", async () => {

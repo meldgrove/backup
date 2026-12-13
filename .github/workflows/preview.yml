@@ -1,4 +1,4 @@
-# Publish CI-tested commits as X.Y.Z-main.N for one-time manual installs.
+# Publish CI-tested commits as X.Y.Z-main.N for the main channel and one-time installs.
 # Keep the existing workflow name and concurrency group across the change.
 # The shared workflow leaves the old preview tag frozen.
 
@@ -31,7 +31,7 @@ jobs:
       id-token: write # sign the attestation
       attestations: write
       artifact-metadata: write
-    uses: meldgrove/.github/.github/workflows/release.yml@b8fafd1800cfde0134444b8dbaeb9974ea06221b
+    uses: meldgrove/.github/.github/workflows/release.yml@2ef9a63e0607eda4dc80504732a61c05f3b372e8
     with:
       preview: true
       revision: ${{ github.event.workflow_run.head_sha }}

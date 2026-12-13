@@ -21,7 +21,7 @@ function UpdatesContent() {
       />
       <Card>
         <CardContent>
-          <UpdatesSettings />
+          <UpdatesSettings repairCommand="sudo ./meldgrove repair backups" />
         </CardContent>
       </Card>
       <SwitcherSettings />

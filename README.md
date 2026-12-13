@@ -56,6 +56,16 @@ as Hetzner Object Storage.
 Hono server, React web app, PostgreSQL, restic, rclone, git, one Docker image; the
 backup agent is a Go program with an image of its own.
 
+## Install on Linux
+
+From a trusted release checkout on a new Docker server with systemd,
+follow the [guided installation](docs/deployment.md#guided-installation).
+It configures the app and verifies automatic Stable updates.
+
+```sh
+sudo ./meldgrove install backups
+```
+
 ## Documentation
 
 - [Deployment](docs/deployment.md): the server, the bucket (Hetzner Object

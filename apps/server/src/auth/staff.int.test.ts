@@ -200,6 +200,18 @@ describe("staff sign-in and provider migration", () => {
     await createUser();
     await staff(["plan"], nativePlan(), 1);
   });
+  it("permits small clock differences without extending freshness or the session", async () => {
+    configureNative();
+    await apply(nativePlan());
+    overrides.auth_time = now() + 60;
+    expect((await login()).status).toBe(401);
+    overrides.auth_time = now() + 10;
+    expect((await login()).status).toBe(200);
+    const [session] = await getDb().select().from(sessions);
+    expect(session!.authenticatedAt!.getTime()).toBeLessThanOrEqual(Date.now());
+    expect(session!.expiresAt.getTime()).toBeLessThanOrEqual(Date.now() + 43_200_000);
+  });
+
   it("requires the assigned subject, protected recovery, current IAM status and a signed authentication time", async () => {
     configureNative();
     await apply(nativePlan());

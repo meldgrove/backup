@@ -63,10 +63,11 @@ export async function nativeProof(token: string | undefined, claims: Record<stri
   try {
     if (!token || decodeProtectedHeader(token).alg !== "RS256") return null;
     const { sid, mg_rev, auth_time, groups } = login.parse(claims);
-    const authenticatedAt = new Date(auth_time * 1000);
     const checkedAt = new Date();
+    if (auth_time * 1000 > checkedAt.getTime() + 30_000) return null;
+    const authenticatedAt = new Date(Math.min(auth_time * 1000, checkedAt.getTime()));
     const expiresAt = new Date(authenticatedAt.getTime() + config().SESSION_HOURS * 3600_000);
-    if (authenticatedAt > checkedAt || !(expiresAt > checkedAt)) return null;
+    if (!(expiresAt > checkedAt)) return null;
     const rights = fingerprint(mg_rev, groups);
     if ((await check(sub, rights, sid)) !== "active") return null;
     return {

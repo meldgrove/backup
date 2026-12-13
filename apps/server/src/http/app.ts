@@ -10,6 +10,9 @@ import { authenticate, requestId, requestLog, sameOrigin } from "./middleware";
 import { compression } from "./compression";
 import { webApp } from "./static";
 import { auth } from "../auth/auth";
+import { config } from "../config";
+import { backchannel } from "../auth/backchannel";
+import { nativeLogout } from "../auth/native-logout";
 import { withStaffRequest } from "../auth/sign-in";
 import { CLIENT_IP_HEADER, clientIp } from "./client-ip";
 import { API_MODULES } from "../modules";
@@ -61,7 +64,7 @@ export function createApp() {
         imgSrc: ["'self'", "data:", "blob:", "https:"],
         fontSrc: ["'self'", "data:"],
         connectSrc: ["'self'", ...errorReportingSources()],
-        formAction: ["'self'"],
+        formAction: config().IAM_NATIVE ? ["'self'", config().OIDC_ISSUER] : ["'self'"],
         frameAncestors: ["'none'"],
         baseUri: ["'self'"],
         objectSrc: ["'none'"],
@@ -111,6 +114,12 @@ export function createApp() {
 
   // Sign-in and sign-out send only small browser forms or JSON bodies.
   app.post("/api/auth/*", bodyLimit({ maxSize: 64 * 1024 }));
+  app.post("/api/auth/backchannel-logout", (c, next) => (config().IAM_NATIVE ? backchannel(c) : next()));
+  app.post(
+    "/api/auth/sign-out",
+    (c, next) => (config().IAM_NATIVE ? sameOrigin(c, next) : next()),
+    (c, next) => (config().IAM_NATIVE ? nativeLogout(c, next) : next()),
+  );
   app.on(["GET", "POST"], "/api/auth/*", (c) => {
     if (!AUTH_ROUTES.has(`${c.req.method} ${c.req.path}`)) {
       return c.json({ error: { code: "not_found", message: "Not found" } }, 404);

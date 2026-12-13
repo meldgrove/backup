@@ -7,6 +7,9 @@ export type UserPrincipal = {
   image: string | null;
   isAdmin: boolean;
   isSuperadmin: boolean;
+  /** Native IAM verification and access deadlines, in epoch milliseconds. */
+  authenticatedAt?: number;
+  accessUntil?: number;
 };
 
 export type Principal = UserPrincipal;

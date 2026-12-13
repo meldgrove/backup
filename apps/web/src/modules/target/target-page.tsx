@@ -380,7 +380,7 @@ function RecoveryKitCard({ target }: { target: Target }) {
             </p>
             <div className="flex flex-wrap gap-2">
               <Button asChild variant={confirmed ? "outline" : "default"}>
-                <a href={recoveryKitUrl()} download>
+                <a href={recoveryKitUrl()}>
                   <Download />
                   {t("kitDownload")}
                 </a>

@@ -22,7 +22,9 @@ variable is described in [Configuration](configuration.md).
    to `web`, port 3000. Coolify's proxy accepts the agents' 16 MiB parts as
    it is.
 4. **Register the app at your provider** with the redirect URL
-   `<APP_URL>/api/auth/callback/oidc`.
+   `<APP_URL>/api/auth/callback/oidc`. For
+   [IAM passkeys](configuration.md#iam-passkeys-on-a-new-installation),
+   register both logout URLs too and set `IAM_NATIVE=1` in the next step.
 5. **Environment variables** of the resource: `BACKUPS_VERSION` (a series
    such as `0.1`, see [Automatic updates](#automatic-updates)), `APP_URL`
    (the domain), `DATABASE_URL` (the database's internal URL), a new

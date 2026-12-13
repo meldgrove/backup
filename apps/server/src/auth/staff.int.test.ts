@@ -1,14 +1,15 @@
-import { generateKeyPairSync, sign } from "node:crypto";
+import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_RETENTION } from "@backups/shared/api/schedule";
 import { switchAccess, switchIdentity } from "../switch-access";
 import { runCli } from "../cli/main";
 import { resetConfigForTests } from "../config";
 import { getDb } from "../db/client";
 import { accounts, auditLog, sessions, users } from "../db/schema";
-import { createUser, request, resetDatabase } from "../test/helpers";
+import { createUser, request, resetDatabase, testApp } from "../test/helpers";
 import { resetAuthForTests } from "./auth";
 
 // Run the actual Better Auth callback with a local, signed provider. Its
@@ -18,6 +19,8 @@ let nonce: string;
 let overrides: Record<string, unknown>;
 let profile: Record<string, unknown> | null;
 let badSignature: boolean;
+let nativeStatus: Record<string, unknown> | null;
+let lastStatus: Record<string, unknown>;
 const email = "admin@example.org";
 const subject = "mapped";
 const groups = ["/backup-admins"];
@@ -32,13 +35,25 @@ const server = createServer((req, res) => {
       authorization_endpoint: issuer + "/authorize",
       token_endpoint: issuer + "/token",
       userinfo_endpoint: issuer + "/userinfo",
+      end_session_endpoint: issuer + "/logout",
       jwks_uri: issuer + "/keys",
       id_token_signing_alg_values_supported: ["RS256"],
     });
   else if (req.url === "/keys")
     reply({ keys: [{ ...publicKey.export({ format: "jwk" }), kid: "fixture", alg: "RS256" }] });
   else if (req.url === "/userinfo" && profile) reply(profile);
-  else if (req.url === "/token") {
+  else if (req.url === "/native/status" && req.method === "POST") {
+    let body = "";
+    req.setEncoding("utf8");
+    req.on("data", (chunk: string) => {
+      body += chunk;
+    });
+    req.on("end", () => {
+      lastStatus = JSON.parse(body);
+      if (!nativeStatus) res.statusCode = 503;
+      reply(nativeStatus);
+    });
+  } else if (req.url === "/token") {
     const now = Math.floor(Date.now() / 1000);
     const payload = {
       iss: issuer,
@@ -118,6 +133,43 @@ function configure(value: string) {
   resetAuthForTests();
 }
 
+const now = () => Math.floor(Date.now() / 1000);
+const nativePlan = () => ({
+  policy: { ...policy(), mode: "native", maxAgeSeconds: 900 },
+  admins: [{ subject, email, role: "admin" }],
+});
+function configureNative() {
+  vi.stubEnv("IAM_NATIVE", "1");
+  vi.stubEnv("ADMIN_GROUPS", "");
+  configure(issuer);
+  overrides = { sid: "first", auth_time: now(), mg_rev: "grant", mg_protected: true };
+  nativeStatus = { active: true, protected: true, sub: subject, revision: "grant", groups };
+}
+async function ageCheck(minutes: number) {
+  const nativeCheckedAt = new Date(Date.now() - minutes * 60_000);
+  await getDb().update(sessions).set({ nativeCheckedAt });
+  await getDb().update(users).set({ nativeCheckedAt });
+}
+function signedLogout(extra: Record<string, unknown>, typ = "logout+jwt") {
+  const payload = {
+    iss: issuer,
+    aud: "backups",
+    sub: subject,
+    iat: now(),
+    exp: now() + 120,
+    jti: randomUUID(),
+    events: { "http://schemas.openid.net/event/backchannel-logout": {} },
+    ...extra,
+  };
+  const data = encode({ alg: "RS256", kid: "fixture", typ }) + "." + encode(payload);
+  return data + "." + sign("RSA-SHA256", Buffer.from(data), privateKey).toString("base64url");
+}
+const notify = (token: string) =>
+  testApp().request("/api/auth/backchannel-logout", {
+    method: "POST",
+    body: new URLSearchParams({ logout_token: token }),
+  });
+
 describe("staff sign-in and provider migration", () => {
   beforeAll(async () => {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -131,6 +183,7 @@ describe("staff sign-in and provider migration", () => {
   });
   beforeEach(async () => {
     await resetDatabase();
+    vi.stubEnv("IAM_NATIVE", "0");
     vi.stubEnv("ADMIN_GROUPS", groups[0]);
     vi.stubEnv("SUPERADMIN_GROUPS", "");
     vi.stubEnv("ADMIN_EMAILS", email);
@@ -138,6 +191,225 @@ describe("staff sign-in and provider migration", () => {
     overrides = {};
     profile = { sub: subject, groups };
     badSignature = false;
+  });
+  it("only starts native on a fresh installation with explicit reviewed administrator roles", async () => {
+    configureNative();
+    await staff(["plan"], { ...nativePlan(), admins: [{ email, subject }] }, 1);
+    await staff(["plan"], { ...nativePlan(), policy: { ...nativePlan().policy, maxAgeSeconds: 901 } }, 2);
+    await staff(["plan"], { ...nativePlan(), policy: policy() }, 1);
+    await createUser();
+    await staff(["plan"], nativePlan(), 1);
+  });
+  it("permits small clock differences without extending freshness or the session", async () => {
+    configureNative();
+    await apply(nativePlan());
+    overrides.auth_time = now() + 60;
+    expect((await login()).status).toBe(401);
+    overrides.auth_time = now() + 10;
+    expect((await login()).status).toBe(200);
+    const [session] = await getDb().select().from(sessions);
+    expect(session!.authenticatedAt!.getTime()).toBeLessThanOrEqual(Date.now());
+    expect(session!.expiresAt.getTime()).toBeLessThanOrEqual(Date.now() + 43_200_000);
+  });
+
+  it("requires the assigned subject, protected recovery, current IAM status and a signed authentication time", async () => {
+    configureNative();
+    await apply(nativePlan());
+    const valid = overrides;
+    for (const claims of [
+      { sid: undefined },
+      { mg_protected: false },
+      { mg_rev: undefined },
+      { auth_time: now() - 43_201 },
+      { auth_time: now() + 120 },
+      { mg_rev: "other" },
+      { groups: [] },
+      { sub: "another" },
+    ]) {
+      overrides = { ...valid, ...claims };
+      expect((await login()).status, JSON.stringify(claims)).toBe(401);
+    }
+    const auth_time = now() - 1_000;
+    overrides = { ...valid, auth_time };
+    const active = nativeStatus;
+    nativeStatus = { ...active, protected: false };
+    expect((await login()).status).toBe(401);
+    nativeStatus = null;
+    expect((await login()).status).toBe(401);
+    nativeStatus = active;
+    expect((await login()).body).toMatchObject({ isAdmin: true, isSuperadmin: false });
+    expect(lastStatus).toEqual({
+      client_id: "backups",
+      client_secret: process.env.OIDC_CLIENT_SECRET,
+      sub: subject,
+      sid: "first",
+    });
+    const [session] = await getDb().select().from(sessions);
+    expect(session?.expiresAt.getTime()).toBe((auth_time + 43_200) * 1000);
+    expect(session?.nativeLogoutHint).toBeTruthy();
+    expect(session?.nativeLogoutHint).not.toContain("eyJhbGci");
+  });
+  it("refreshes silently, bounds outages and invalidates browser and switcher rights together", async () => {
+    configureNative();
+    await apply(nativePlan());
+    const person = { issuer, subject };
+    expect(await switchAccess(person)).toBeNull();
+    const cookie = await (await pending())();
+    expect((await me(cookie)).status).toBe(200);
+    expect(await switchAccess(person)).toBe("user");
+    const active = nativeStatus;
+    nativeStatus = null;
+    await ageCheck(14);
+    expect((await me(cookie)).status).toBe(200);
+    expect(await switchAccess(person)).toBe("user");
+    await ageCheck(15);
+    expect((await me(cookie)).status).toBe(401);
+    expect(await switchAccess(person)).toBeNull();
+    expect(lastStatus).not.toHaveProperty("sid");
+    nativeStatus = active;
+    expect((await me(cookie)).status).toBe(200);
+    expect(lastStatus.sid).toBe("first");
+    await ageCheck(6);
+    nativeStatus = { ...active, groups: [] };
+    expect((await me(cookie)).status).toBe(401);
+    expect(await switchAccess(person)).toBeNull();
+    expect(await getDb().$count(sessions)).toBe(0);
+  });
+  it("requires a fresh passkey for changes and downloads without ending read access", async () => {
+    configureNative();
+    overrides.auth_time = now() - 301;
+    await apply({ ...nativePlan(), admins: [{ subject, email, role: "superadmin" }] });
+    const cookie = await (await pending())();
+    expect((await me(cookie)).status).toBe(200);
+    const source = "/sources/" + randomUUID();
+    const write = await request("POST", "/api/v1" + source + "/run", { headers: { cookie }, body: {} });
+    expect(write.status).toBe(403);
+    expect(write.body.error.code).toBe("verification_required");
+    const download = await request("GET", "/api/v1" + source + "/snapshots/test/download", {
+      headers: { cookie },
+    });
+    expect(download.headers.get("location")).toBe("/sign-in?verify=1&redirect=" + encodeURIComponent(source));
+    const kit = await request("GET", "/api/v1/target/recovery-kit", { headers: { cookie } });
+    expect(kit.headers.get("location")).toBe(
+      "/sign-in?verify=1&redirect=" + encodeURIComponent("/settings/target"),
+    );
+    const verify = await request("POST", "/api/auth/sign-in/social", {
+      headers: { cookie },
+      body: {
+        provider: "oidc",
+        callbackURL: "/settings/target",
+        disableRedirect: true,
+        additionalParams: { prompt: "login", max_age: "0" },
+      },
+    });
+    expect(verify.status).toBe(200);
+    const params = new URL(verify.body.url).searchParams;
+    expect(params.get("prompt")).toBe("login");
+    expect(params.get("max_age")).toBe("0");
+    expect(params.get("scope")?.split(" ").sort()).toEqual(["email", "groups", "openid", "profile"]);
+  });
+  it("keeps backup agents working after an administrator loses IAM access", async () => {
+    configureNative();
+    await apply({ ...nativePlan(), admins: [{ email, subject, role: "superadmin" }] });
+    const cookie = await (await pending())();
+    const created = await request("POST", "/api/v1/sources", {
+      headers: { cookie },
+      body: {
+        kind: "app",
+        name: "Handbook",
+        schedule: { type: "daily", time: "02:00" },
+        retention: DEFAULT_RETENTION,
+      },
+    });
+    expect(created.status).toBe(201);
+    nativeStatus = null;
+    expect((await notify(signedLogout({}))).status).toBe(200);
+    expect((await me(cookie)).status).toBe(401);
+    const token = created.body.token;
+    expect((await request("GET", "/api/v1/me", { token })).status).toBe(401);
+    const poll = await request("POST", "/api/agent/v1/poll", {
+      token,
+      body: { agent: { version: "0.1.0" }, app: { name: "handbook" }, database: true, volumes: [] },
+    });
+    expect(poll.status).toBe(200);
+  });
+  it("isolates an inactive browser and revokes remaining access when the IAM revision changes", async () => {
+    configureNative();
+    await apply(nativePlan());
+    const first = await (await pending())();
+    overrides.sid = "second";
+    const second = await (await pending())();
+    await ageCheck(6);
+    const active = nativeStatus;
+    nativeStatus = { active: false };
+    expect((await me(first)).status).toBe(401);
+    nativeStatus = active;
+    expect((await me(second)).status).toBe(200);
+    expect((await me(first)).status).toBe(401);
+    await ageCheck(6);
+    nativeStatus = { ...active, revision: "other" };
+    expect(await switchAccess({ issuer, subject })).toBeNull();
+    expect((await me(second)).status).toBe(401);
+    expect(await getDb().$count(sessions)).toBe(0);
+  });
+  it("returns only the current browser's logout form, clears its session and keeps other devices", async () => {
+    configureNative();
+    await apply(nativePlan());
+    const first = await (await pending())();
+    overrides.sid = "second";
+    const second = await (await pending())();
+    const rejected = await request("POST", "/api/auth/sign-out", {
+      body: {},
+      headers: { cookie: first, origin: "https://other.example.org" },
+    });
+    expect(rejected.status).toBe(403);
+    const result = await request("POST", "/api/auth/sign-out", { body: {}, headers: { cookie: first } });
+    expect(result.status).toBe(200);
+    expect(result.headers.get("cache-control")).toContain("no-store");
+    expect(result.headers.getSetCookie().length).toBeGreaterThan(0);
+    expect(result.body).toMatchObject({
+      url: issuer + "/logout",
+      post_logout_redirect_uri: "http://localhost:3000/sign-in",
+    });
+    expect(
+      JSON.parse(Buffer.from(result.body.id_token_hint.split(".")[1], "base64url").toString()),
+    ).toMatchObject({ sid: "first" });
+    expect((await me(first)).status).toBe(401);
+    expect((await me(second)).status).toBe(200);
+  });
+  it("validates signed logout, distinguishes a browser from revocation and ignores replay", async () => {
+    configureNative();
+    await apply(nativePlan());
+    const first = await (await pending())();
+    overrides.sid = "second";
+    const second = await (await pending())();
+    for (const invalid of [
+      signedLogout({ nonce: "bad" }),
+      signedLogout({ iat: now() - 300 }),
+      signedLogout({ aud: "other" }),
+      signedLogout({ iss: issuer + "/other" }),
+      signedLogout({ events: {} }),
+      signedLogout({ jti: undefined }),
+      signedLogout({ exp: now() - 60 }),
+      signedLogout({}, "JWT"),
+      signedLogout({}) + "x",
+    ])
+      expect((await notify(invalid)).status).toBe(400);
+    expect((await me(first)).status).toBe(200);
+    expect((await notify(signedLogout({ sid: "first" }))).status).toBe(200);
+    expect((await me(first)).status).toBe(401);
+    expect((await me(second)).status).toBe(200);
+    // Even a delayed successful response from IAM cannot restore the ended browser.
+    overrides.sid = "first";
+    expect((await login()).status).toBe(401);
+    overrides.sid = "third";
+    const revocation = signedLogout({});
+    expect((await notify(revocation)).status).toBe(200);
+    expect((await me(second)).status).toBe(401);
+    expect(await switchAccess({ issuer, subject })).toBeNull();
+    const third = await (await pending())();
+    expect((await notify(revocation)).status).toBe(200);
+    expect((await me(third)).status).toBe(200);
   });
   it("starts locked, never provisions on login, and ignores a recycled email even for a group admin", async () => {
     expect((await start()).status).toBe(403);

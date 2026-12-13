@@ -20,19 +20,24 @@ const messages = defineMessages({
     signInSso: "Sign in",
     noAccess: "This account has no access. Only admins of this app can sign in.",
     failed: "Sign-in failed. Try again.",
+    logout: "Signed out of Backups. Sign out of IAM too before leaving this browser.",
+    verify: "Verify your passkey, then choose the download again.",
   },
 });
 
 const searchSchema = z.object({
   redirect: z.string().optional().catch(undefined),
   error: z.string().optional().catch(undefined),
+  verify: z.coerce.string().optional().catch(undefined),
 });
 
 /** Only same-site paths, never another origin. */
 export function safeRedirect(target: string | undefined): string {
-  return target && target.startsWith("/") && !target.startsWith("//") && !target.startsWith("/sign-in")
-    ? target
-    : "/";
+  if (!target?.startsWith("/") || target.startsWith("//") || target.includes("\\")) return "/";
+  const resolved = URL.parse(target, window.location.origin);
+  if (!resolved || resolved.origin !== window.location.origin || resolved.pathname.startsWith("/sign-in"))
+    return "/";
+  return target;
 }
 
 function SignInPage() {
@@ -50,6 +55,7 @@ function SignInPage() {
       provider: "oidc",
       callbackURL: safeRedirect(search.redirect),
       errorCallbackURL: "/sign-in",
+      ...(search.verify === "1" && { additionalParams: { prompt: "login", max_age: "0" } }),
     });
     // On success the browser leaves for the identity provider.
     if (result.error) {
@@ -66,7 +72,12 @@ function SignInPage() {
     >
       {search.error ? (
         <Alert variant="destructive">
-          <AlertDescription>{t("noAccess")}</AlertDescription>
+          <AlertDescription>{t(search.error === "logout" ? "logout" : "noAccess")}</AlertDescription>
+        </Alert>
+      ) : null}
+      {search.verify === "1" ? (
+        <Alert>
+          <AlertDescription>{t("verify")}</AlertDescription>
         </Alert>
       ) : null}
       {failed ? (
@@ -87,6 +98,7 @@ export const signInRoute = createRoute({
   path: "/sign-in",
   validateSearch: searchSchema,
   beforeLoad: async ({ search }) => {
+    if (search.verify === "1") return;
     // Signed in already: go on to the app. A plain request, so a 401 doesn't trigger the sign-out handling.
     const response = await fetch(apiUrl("/me"), {
       credentials: "same-origin",

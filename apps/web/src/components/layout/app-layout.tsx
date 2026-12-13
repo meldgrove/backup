@@ -6,7 +6,7 @@ import { AppFrame, type FrameLink, type NavGroup } from "@meldgrove/ui/app-frame
 import { UpdateButton } from "@meldgrove/ui/updates";
 import { useMe } from "@/hooks/use-me";
 import { useTheme } from "@/lib/theme";
-import { authClient } from "@/lib/auth-client";
+import { authClient, finishSignOut } from "@/lib/auth-client";
 import { DEFAULT_APP_NAME, useAuthConfig } from "@/lib/auth-config";
 import { queryClient } from "@/lib/query";
 import { common } from "@/i18n/common";
@@ -70,9 +70,9 @@ export function AppLayout() {
   });
 
   const signOut = async () => {
-    await authClient.signOut();
+    const result = await authClient.signOut();
     queryClient.clear();
-    window.location.assign("/sign-in");
+    finishSignOut(result.data);
   };
 
   return (

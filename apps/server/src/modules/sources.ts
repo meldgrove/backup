@@ -11,7 +11,15 @@ import {
 import { getDb } from "../db/client";
 import type { AppEnv } from "../http/env";
 import { notFound } from "../http/errors";
-import { idParam, jsonBody, queryOf, requireAdmin, requireSuperadmin } from "../http/middleware";
+import {
+  freshVerification,
+  idParam,
+  jsonBody,
+  queryOf,
+  requireAdmin,
+  requireSuperadmin,
+} from "../http/middleware";
+import { resolveSession } from "../auth/resolve";
 import { audit } from "../core/audit";
 import { logger } from "../logger";
 import { runView } from "../runs/service";
@@ -111,6 +119,8 @@ function downloadName(name: string, time: string, extension: string) {
  */
 router.get("/sources/:id/snapshots/:snapshot/download", async (c) => {
   const actor = requireAdmin(c);
+  if (!freshVerification(actor))
+    return c.redirect("/sign-in?verify=1&redirect=" + encodeURIComponent("/sources/" + idParam(c)));
   const db = getDb();
   const row = await getSourceRow(db, idParam(c));
   const wanted = c.req.param("snapshot");
@@ -121,11 +131,12 @@ router.get("/sources/:id/snapshots/:snapshot/download", async (c) => {
   );
   if (!snapshot) throw notFound("No such snapshot");
   const app = row.kind === "app";
+  const stop = new AbortController();
   const dump = dumpSnapshot(repository, {
     snapshotId: snapshot.id,
     path: app ? `/${STREAM_FILENAME}` : (snapshot.paths[0] ?? stagingDir(row.id)),
     archive: app ? undefined : "zip",
-    signal: c.req.raw.signal,
+    signal: AbortSignal.any([c.req.raw.signal, stop.signal]),
   });
   await audit(db, actor, {
     action: "snapshot.download",
@@ -139,8 +150,22 @@ router.get("/sources/:id/snapshots/:snapshot/download", async (c) => {
   c.header("cache-control", "no-store");
   // restic's output as it comes; when restic fails, the body breaks off with an
   // error, so the browser never sees a truncated file as a complete download.
+  // A large restore can outlast the access decision that started it.
+  let recheckAt = actor.accessUntil && Math.min(actor.accessUntil, Date.now() + 30_000);
   const body = (Readable.toWeb(dump.stream) as ReadableStream<Uint8Array>).pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
+      async transform(chunk, controller) {
+        if (recheckAt && Date.now() >= recheckAt) {
+          const current = await resolveSession(db, c.req.raw.headers).catch(() => null);
+          if (!current?.accessUntil || current.id !== actor.id || current.accessUntil <= Date.now()) {
+            stop.abort();
+            controller.error(new Error("Download access expired"));
+            return;
+          }
+          recheckAt = Math.min(current.accessUntil, Date.now() + 30_000);
+        }
+        controller.enqueue(chunk);
+      },
       async flush(controller) {
         try {
           await dump.done;

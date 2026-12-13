@@ -11,7 +11,7 @@ import { logger } from "../logger";
 import { sessionProof, staffProfile } from "./sign-in";
 import { currentPolicy } from "./policy";
 
-/** External OIDC only. A reviewed administrator mapping is required. */
+/** One OIDC issuer and a reviewed administrator mapping per installation. */
 function createAuth() {
   const settings = config();
   const appUrl = new URL(settings.APP_URL);
@@ -44,7 +44,14 @@ function createAuth() {
       expiresIn: 60 * 60 * settings.SESSION_HOURS,
       disableSessionRefresh: true,
       cookieCache: { enabled: false },
-      additionalFields: { staffRevision: { type: "string", required: false, input: false } },
+      additionalFields: {
+        staffRevision: { type: "string", required: false, input: false },
+        oidcSid: { type: "string", required: false, input: false, returned: false },
+        nativeCheckedAt: { type: "date", required: false, input: false, returned: false },
+        nativeRights: { type: "string", required: false, input: false, returned: false },
+        nativeLogoutHint: { type: "string", required: false, input: false, returned: false },
+        authenticatedAt: { type: "date", required: false, input: false, returned: false },
+      },
     },
     account: {
       accountLinking: { enabled: false, disableImplicitLinking: true },
@@ -73,7 +80,10 @@ function createAuth() {
               message: "Staff sign-in is unavailable.",
             });
           if (ctx.path === "/sign-in/social") {
-            if ((ctx.body as { idToken?: unknown } | undefined)?.idToken !== undefined)
+            if (
+              (ctx.body as { idToken?: unknown } | undefined)?.idToken !== undefined ||
+              (settings.IAM_NATIVE && ctx.body?.scopes)
+            )
               throw new APIError("BAD_REQUEST", {
                 code: "id_token_sign_in",
                 message: "Sign in through the provider",
@@ -91,6 +101,10 @@ function createAuth() {
             discoveryUrl: `${settings.OIDC_ISSUER.replace(/\/+$/, "")}/.well-known/openid-configuration`,
             clientId: settings.OIDC_CLIENT_ID,
             clientSecret: settings.OIDC_CLIENT_SECRET,
+            ...(settings.IAM_NATIVE && {
+              authentication: "post" as const,
+              discoveryHeaders: { accept: "application/json" },
+            }),
             scopes: settings.OIDC_SCOPES.split(/\s+/).filter(Boolean),
             pkce: true,
             requireIdTokenVerification: true,
@@ -113,6 +127,7 @@ function createAuth() {
             return {
               data: {
                 ...session,
+                ...proof.native,
                 staffRevision: proof.revision,
                 expiresAt: new Date(Math.min(session.expiresAt.getTime(), proof.expiresAt.getTime())),
               },

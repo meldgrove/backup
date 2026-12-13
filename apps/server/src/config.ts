@@ -89,6 +89,8 @@ const schema = z
     OIDC_ISSUER: z.url(),
     OIDC_CLIENT_ID: z.string().min(1),
     OIDC_CLIENT_SECRET: z.string().min(1),
+    /** A fresh installation can select IAM passkeys as its only sign-in provider. */
+    IAM_NATIVE: withDefault(z.enum(["0", "1"]), "0").transform((value) => value === "1"),
     OIDC_PROVIDER_NAME: withDefault(z.string().max(40), "single sign-on"),
     OIDC_SCOPES: withDefault(z.string(), "openid email profile"),
     /** The claim with a person's groups, for ADMIN_GROUPS. A dotted name reads a nested claim. */
@@ -138,6 +140,32 @@ const schema = z
     SENTRY_TRACES_SAMPLE_RATE: withDefault(z.coerce.number().min(0).max(1), 0),
   })
   .superRefine((value, ctx) => {
+    if (value.IAM_NATIVE) {
+      for (const key of ["OIDC_ISSUER", "APP_URL"] as const) {
+        const url = URL.parse(value[key]);
+        const local =
+          url &&
+          value.NODE_ENV !== "production" &&
+          ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
+        if (
+          !url ||
+          url.origin !== value[key] ||
+          (url.protocol !== "https:" && !(local && url.protocol === "http:"))
+        )
+          ctx.addIssue({
+            code: "custom",
+            path: [key],
+            message: "Use the bare HTTPS origin without a trailing slash",
+          });
+      }
+      if (value.ADMIN_GROUPS || value.SUPERADMIN_GROUPS || value.OIDC_GROUPS_CLAIM !== "groups")
+        ctx.addIssue({
+          code: "custom",
+          path: ["IAM_NATIVE"],
+          message:
+            "Use the groups claim and remove all provider role mappings. Review each administrator with cli staff.",
+        });
+    }
     // A copied .env.example sets NODE_ENV=development: an https address counts too.
     const deployed = value.NODE_ENV === "production" || /^https:/i.test(value.APP_URL);
     for (const key of ["AUTH_SECRET", "ENCRYPTION_KEY"] as const) {
@@ -187,6 +215,10 @@ export function config(): Config {
     throw new Error("Invalid configuration: SUPERADMIN_GROUPS must be separate from ADMIN_GROUPS.");
   cached = {
     ...value,
+    ...(value.IAM_NATIVE && {
+      OIDC_SCOPES: "openid profile email groups",
+      SESSION_HOURS: Math.min(value.SESSION_HOURS, 12),
+    }),
     APP_URL: value.APP_URL.replace(/\/+$/, ""),
     adminGroups,
     superadminGroups,

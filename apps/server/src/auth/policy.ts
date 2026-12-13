@@ -27,10 +27,12 @@ export function configured(policy: StaffPolicy) {
   )
     return false;
   return (
+    (policy.mode === "native") === settings.IAM_NATIVE &&
     settings.OIDC_ISSUER === policy.issuer &&
     settings.OIDC_CLIENT_ID === policy.clientId &&
     settings.OIDC_SCOPES.split(/\s+/).includes("openid") &&
-    (policy.mode === "local" ||
+    ((policy.mode === "native" && policy.maxAgeSeconds >= 60 && policy.maxAgeSeconds <= 900) ||
+      policy.mode === "local" ||
       (policy.mode === "groups" &&
         !!policy.source &&
         policy.directory !== null &&

@@ -1,7 +1,8 @@
+import { updateTransport } from "@/lib/update-transport";
 import type { ReactNode } from "react";
 import { UpdatesProvider } from "@meldgrove/ui/updates";
 import { useIsSuperadmin } from "@/hooks/use-me";
-import { apiUrl, sessionEnded } from "@/lib/api";
+import { sessionEnded } from "@/lib/api";
 
 /** The deployment guide of the released version, for superadmins without an update service. */
 const DEPLOYMENT_GUIDE =
@@ -19,7 +20,7 @@ export function AdminUpdates({ appName, children }: { appName: string; children:
       appName={appName}
       // The systemd unit of a server set up as in docs/deployment.md (/srv/backups).
       project="backups"
-      url={apiUrl("/admin/updates")}
+      transport={updateTransport}
       guideUrl={DEPLOYMENT_GUIDE}
       // US English dates, as everywhere in the app.
       dateLocale="en-US"

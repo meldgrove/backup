@@ -30,6 +30,9 @@ export const users = pgTable(
     isAdmin: boolean("is_admin").notNull().default(false),
     isSuperadmin: boolean("is_superadmin").notNull().default(false),
     directoryExpiresAt: timestamp("directory_expires_at", { withTimezone: true }),
+    /** Fingerprint of the currently verified subject revision and groups. */
+    nativeRights: text("native_rights"),
+    nativeCheckedAt: timestamp("native_checked_at", { withTimezone: true }),
     /** Reviewed local assignment or a group check. Legacy email grants never authorize sign-in. */
     adminSource: text("admin_source"),
     lastSignInAt: timestamp("last_sign_in_at", { withTimezone: true }),
@@ -42,7 +45,7 @@ export const users = pgTable(
 export type StaffPolicy = {
   issuer: string;
   clientId: string;
-  mode: "local" | "groups";
+  mode: "local" | "groups" | "native";
   source?: "id_token" | "userinfo";
   maxAgeSeconds: number;
   directory: string | null;
@@ -71,6 +74,11 @@ export const sessions = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     staffRevision: uuid("staff_revision"),
+    oidcSid: text("oidc_sid"),
+    nativeRights: text("native_rights"),
+    nativeCheckedAt: timestamp("native_checked_at", { withTimezone: true }),
+    authenticatedAt: timestamp("authenticated_at", { withTimezone: true }),
+    nativeLogoutHint: text("native_logout_hint"),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     token: text("token").notNull().unique(),
     ipAddress: text("ip_address"),
@@ -81,8 +89,14 @@ export const sessions = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("idx_sessions_user").on(table.userId)],
+  (table) => [index("idx_sessions_user").on(table.userId), index("idx_sessions_sid").on(table.oidcSid)],
 );
+
+/** Remember delivered events and ended browser sessions separately, keyed by event: or sid:. */
+export const nativeLogouts = pgTable("native_logouts", {
+  jti: text("jti").primaryKey(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
 
 export const accounts = pgTable(
   "accounts",

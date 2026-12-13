@@ -36,6 +36,7 @@ const mapping = z.strictObject({
   policy: z.discriminatedUnion("mode", [
     z.strictObject({ ...base, mode: z.literal("groups"), source: z.enum(["id_token", "userinfo"]) }),
     z.strictObject({ ...base, mode: z.literal("local") }),
+    z.strictObject({ ...base, mode: z.literal("native"), maxAgeSeconds: z.int().min(60).max(900) }),
   ]),
   legacyIssuer: issuer.optional(),
   admins: z.array(
@@ -73,6 +74,15 @@ async function review(
     directory: input.policy.mode === "groups" ? directoryFingerprint() : null,
   };
   if (!configured(policy)) throw refused("Check the configured provider, client and group rules.");
+  if (
+    (policy.mode === "native" || current?.policy.mode === "native") &&
+    (current
+      ? current.policy.mode !== policy.mode ||
+        current.policy.issuer !== policy.issuer ||
+        current.policy.clientId !== policy.clientId
+      : people.length > 0)
+  )
+    throw refused("IAM passkeys require a fresh installation and its original issuer and client.");
   if (!current && !input.admins.length) throw refused("Assign an initial administrator.");
   const byId = new Map(people.map((person) => [person.id, person]));
   const knownEmails = new Set(people.map((person) => person.email.toLowerCase()));
@@ -82,6 +92,8 @@ async function review(
     throw refused("Unknown or duplicate unassigned user.");
   const subjects = new Map<string, string | null>();
   for (const admin of input.admins) {
+    if (policy.mode === "native" && !admin.role)
+      throw refused("Review an explicit role for each IAM administrator.");
     if (admin.role && policy.mode === "groups") throw refused("Assign group roles at the provider.");
     if (subjects.has(admin.subject)) throw refused("Duplicate subject.");
     if ("email" in admin) {
@@ -136,17 +148,22 @@ async function activate(tx: Tx, policy: StaffPolicy, links: StaffBinding[], prev
   await tx.delete(sessions);
   await tx.delete(verifications);
   await tx.delete(accounts).where(eq(accounts.providerId, "oidc"));
-  await tx
-    .update(users)
-    .set({ isAdmin: false, isSuperadmin: false, directoryExpiresAt: null, adminSource: null });
+  await tx.update(users).set({
+    isAdmin: false,
+    isSuperadmin: false,
+    directoryExpiresAt: null,
+    nativeCheckedAt: null,
+    nativeRights: null,
+    adminSource: null,
+  });
   for (const link of links) {
     await tx.insert(accounts).values({ providerId: "oidc", accountId: link.subject, userId: link.userId });
     await tx
       .update(users)
       .set({
-        isAdmin: policy.mode === "local",
-        isSuperadmin: policy.mode === "local" && link.role === "superadmin",
-        adminSource: policy.mode === "local" ? "local" : "group",
+        isAdmin: policy.mode !== "groups",
+        isSuperadmin: policy.mode !== "groups" && link.role === "superadmin",
+        adminSource: policy.mode !== "groups" ? "local" : "group",
         updatedAt: new Date(),
       })
       .where(eq(users.id, link.userId));
@@ -202,7 +219,7 @@ export async function staffCommand(args: string[], io: CliIo) {
       const retained = new Set(current.links.map((link) => link.userId));
       const links = previous.links.filter((link) => retained.has(link.userId));
       if (
-        previous.policy.mode === "local" &&
+        previous.policy.mode !== "groups" &&
         links.some(
           (link) =>
             link.role === "superadmin" &&

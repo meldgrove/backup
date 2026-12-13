@@ -146,7 +146,49 @@ In compliance mode, nobody can empty or delete the bucket before the locks
 of its objects end. Hetzner deletes all data when the contract ends, Object
 Lock or not.
 
+## Guided installation
+
+For a fresh Linux installation, use a trusted release checkout that
+contains `meldgrove`. Start in its root folder, writable only by trusted
+operators. Install Docker Engine, Docker Compose 2.24 or newer, Git, curl
+and Python 3.10+ on a server with systemd. Have a domain and the sign-in
+provider's client registration page ready.
+
+```sh
+sudo ./meldgrove install backups
+```
+
+Choose the port and either bundled PostgreSQL or an empty external database.
+The installer shows the redirect URI, asks for OpenID Connect details,
+writes private settings to `.env` and starts the full stack. It enables
+**Stable** updates and tests the private updater from the running app.
+It reads the exact version from a release tag or asks for the version
+matching the checkout. Use only a reviewed, digest-pinned build before
+the first release. Keep automatic updates off for local source builds.
+
+Finish HTTPS, [map the first superadmin](configuration.md) and set up [the bucket](#the-bucket).
+Back up `.env` privately. The following manual setup is an alternative.
+
+For an existing installation, run these from the active Compose folder.
+If the launcher is missing after an image update, copy `meldgrove` from
+the trusted checkout of the matching release and make it executable.
+The first command only checks. Use the second to restore a missing updater,
+token or server watcher. Repair can restart the web service. Keep the
+current version pinned and the updater volume intact to retain the selected
+mode. Stop separate deployment automation first.
+
+```sh
+sudo ./meldgrove check backups
+sudo ./meldgrove repair backups
+```
+
+The [shared installer](https://github.com/meldgrove/updater#guided-installation)
+checks the downloaded files against pinned hashes. The host setup runs as
+root. Platform deployments use their own deploy hook.
+
 ## Setup
+
+The following steps cover manual setup.
 
 On a server with Debian 12 or later, or a similar system such as Ubuntu,
 run the commands as root (`sudo -i`).
@@ -448,6 +490,9 @@ Test a restore from an earlier snapshot and a new one before enabling
 automatic updates.
 
 ## Automatic updates
+
+The [guided installation](#guided-installation) already configures the updater.
+Use its check and repair commands to diagnose an existing Linux installation.
 
 The `updater` service ([meldgrove/updater](https://github.com/meldgrove/updater))
 checks for new releases.

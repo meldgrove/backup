@@ -46,7 +46,8 @@ as Hetzner Object Storage.
   downloads as a tar or zip file.
 - **Alerts** by email and in Slack when a backup fails or is overdue, and a heartbeat URL
   for an outside monitor, which raises the alarm when the app itself stops.
-- **Admins only:** OpenID Connect sign-in requires a
+- **Admins only:** [IAM passkeys](docs/configuration.md#iam-passkeys-on-a-new-installation)
+  or direct external OpenID Connect sign-in requires a
   [reviewed assignment](docs/configuration.md#sign-in-and-admins).
   An audit log records every change and download.
 - **Settings from the command line:** `cli settings` sets the target, the

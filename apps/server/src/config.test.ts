@@ -42,6 +42,30 @@ describe("config", () => {
     expect(settings.adminGroups).toEqual(["/it", "/backup-admins"]);
   });
 
+  it("uses one native origin and caps the session independently of the external defaults", () => {
+    const native = {
+      IAM_NATIVE: "1",
+      OIDC_ISSUER: "https://login.example.org",
+      ADMIN_GROUPS: "",
+      SUPERADMIN_GROUPS: "",
+      SESSION_HOURS: "48",
+    };
+    expect(configWith(native)()).toMatchObject({
+      IAM_NATIVE: true,
+      SESSION_HOURS: 12,
+      OIDC_SCOPES: "openid profile email groups",
+    });
+    for (const OIDC_ISSUER of [
+      "https://login.example.org/realm",
+      "http://login.example.org",
+      "https://user@login.example.org",
+    ])
+      expect(configWith({ ...native, OIDC_ISSUER })).toThrow(/OIDC_ISSUER/);
+    expect(configWith({ ...native, ADMIN_GROUPS: "/admins" })).toThrow(/IAM_NATIVE/);
+    expect(configWith({ ...native, SUPERADMIN_GROUPS: "/owners" })).toThrow(/IAM_NATIVE/);
+    expect(configWith({ ...native, IAM_NATIVE: "true" })).toThrow(/IAM_NATIVE/);
+  });
+
   it("requires a separate superadmin group", () => {
     expect(configWith({ ADMIN_GROUPS: "/staff, /admins", SUPERADMIN_GROUPS: "/admins" })).toThrow(
       /SUPERADMIN_GROUPS/,

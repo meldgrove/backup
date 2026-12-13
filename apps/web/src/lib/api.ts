@@ -54,6 +54,10 @@ export async function parseResponse<T>(response: Response): Promise<T> {
   if (!response.ok) {
     const body = data as Partial<ErrorBody> | null;
     if (response.status === 401) sessionEnded();
+    if (response.status === 403 && body?.error?.code === "verification_required") {
+      const { verifyPasskey } = await import("./auth-client");
+      await verifyPasskey();
+    }
     throw new ApiError(
       response.status,
       body?.error?.code ?? "internal_error",

@@ -1,6 +1,7 @@
 import { and, eq, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { configured } from "./auth/policy";
+import { recheckNative } from "./auth/native";
 import { getDb } from "./db/client";
 import { accounts, staffRevisions, users } from "./db/schema";
 
@@ -14,6 +15,7 @@ async function assignment(where: SQL) {
       user: users,
       subject: accounts.accountId,
       policy: staffRevisions.policy,
+      revision: staffRevisions.id,
       links: staffRevisions.links,
     })
     .from(users)
@@ -28,6 +30,18 @@ async function assignment(where: SQL) {
     if (user.adminSource !== "group" || !user.directoryExpiresAt || user.directoryExpiresAt <= new Date())
       return null;
   } else if (user.adminSource !== "local" || user.isSuperadmin !== (link.role === "superadmin")) return null;
+  if (
+    policy.mode === "native" &&
+    !(await recheckNative(
+      getDb(),
+      { id: row.revision, policy },
+      user.id,
+      subject,
+      user.nativeRights,
+      user.nativeCheckedAt,
+    ))
+  )
+    return null;
   return { identity: { issuer: policy.issuer, subject }, superadmin: user.isSuperadmin };
 }
 

@@ -33,6 +33,7 @@ tokens. Register the callback above.
 
 | Variable             | Default                | Meaning                                                                                  |
 | -------------------- | ---------------------- | ---------------------------------------------------------------------------------------- |
+| `IAM_NATIVE`         | `0`                    | Use `1` for IAM passkeys on a new installation. Leave existing installations on `0`.     |
 | `ADMIN_GROUPS`       |                        | Comma-separated exact names, e.g. `/backup-admins`. For ordinary admins in group mode.   |
 | `SUPERADMIN_GROUPS`  |                        | Dedicated groups, e.g. `/backup-superadmins`. A mapped member qualifies as a superadmin. |
 | `OIDC_GROUPS_CLAIM`  | `groups`               | Array of group names. A dotted name reads a nested claim.                                |
@@ -41,13 +42,64 @@ tokens. Register the callback above.
 | `SESSION_HOURS`      | `12`                   | Upper limit on browser sessions. The shorter identity limits below also apply.           |
 | `APP_NAME`           | `Backups`              | Name in the browser and on the sign-in page.                                             |
 
+### IAM passkeys on a new installation
+
+Choose one provider for the installation. Keep direct external OpenID
+Connect with `IAM_NATIVE=0`, or use IAM passkeys as follows. Changing
+an existing installation to or from IAM passkeys is unsupported.
+
+1. Have an IAM superadmin register Backups as a Meldgrove client on the
+   login service. Use authorization code flow with S256 PKCE, client
+   authentication by `client_secret_post` and signed RS256 ID tokens.
+   Approve `openid profile email groups`. Register these exact URLs.
+
+   - Sign-in callback `<APP_URL>/api/auth/callback/oidc`
+   - Back-channel logout `<APP_URL>/api/auth/backchannel-logout`
+   - Return after logout `<APP_URL>/sign-in`
+
+2. Set `IAM_NATIVE=1`, `OIDC_PROVIDER_NAME=IAM`, `OIDC_ISSUER` to the stable
+   login origin such as `https://login.example.org`, and the issued
+   `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`. Use HTTPS origins without a
+   path or trailing slash for the issuer and `APP_URL`. Clear
+   `ADMIN_GROUPS` and `SUPERADMIN_GROUPS`. Keep `OIDC_GROUPS_CLAIM=groups`.
+   Backups requests the four scopes above automatically.
+3. Enable protected recovery in IAM for each assigned person. Backups
+   admits only administrators. Groups alone never grant a role. Review
+   the exact IAM subject and an explicit `admin` or `superadmin` role for
+   each person. Use the review commands below with a mapping like this.
+
+   ```json
+   {
+     "policy": {
+       "issuer": "https://login.example.org",
+       "clientId": "backups",
+       "mode": "native",
+       "maxAgeSeconds": 900
+     },
+     "admins": [{ "email": "admin@example.org", "subject": "verified-iam-subject", "role": "superadmin" }]
+   }
+   ```
+
+Sessions last up to 12 hours from passkey verification. Lower
+`SESSION_HOURS` to shorten that limit. Changes, recovery kit and snapshot downloads
+require verification within five minutes. After verification, repeat the
+action. Sign out ends the shared IAM login on this browser.
+
+Backups silently rechecks IAM access during use. Set `maxAgeSeconds` from
+60 to 900. If IAM is unavailable, existing browser and switcher access
+stop at this limit after the last successful check. New sign-ins need IAM.
+A change to IAM groups or access revision ends the previous access.
+Backup agents and scheduled jobs use separate credentials and keep running.
+
 ### Review and assign administrators
 
 1. Run `docker compose exec -T web cli staff status` in a private terminal.
    It shows app user IDs and contact addresses. Verify each person's
    issuer and subject (`sub`) for this client with the provider administrator.
    Addresses are review hints only. Save a private copy of the mapping.
-2. Write `staff.json` with the exact configured issuer and client ID. For a
+2. Write `staff.json` with the exact configured issuer and client ID. Use
+   the mapping above for IAM passkeys. The example below covers direct
+   external OpenID Connect. For a
    **new** administrator supply a contact email as in the example. For an
    **existing** account replace that entry with
    `{"userId":"APP-USER-UUID","subject":"PROVIDER-SUBJECT"}`. Keep the app
@@ -97,7 +149,8 @@ tokens. Register the callback above.
 
 5. Check an assigned account and an unassigned account. In group mode an
    assigned account becomes active when membership is verified. A failed
-   group check ends that user's sessions. Set `maxAgeSeconds` from 60 to 3600. Sessions expire no later than that many seconds after the ID token
+   group check ends that user's sessions. For direct external OpenID Connect,
+   set `maxAgeSeconds` from 60 to 3600. Sessions expire no later than that many seconds after the ID token
    was issued, or at token expiry if earlier. Sessions cannot refresh in
    place. During an outage existing sessions last at most this long.
    For immediate removal apply an updated mapping.
@@ -105,13 +158,13 @@ tokens. Register the callback above.
 ### Designate or recover a superadmin
 
 With server access, verify the subject and review the full roster as above.
-Use the existing app user ID. In local mode set the entry's role to
+Use the existing app user ID. In local or native mode set the entry's role to
 `superadmin`. In group mode configure the dedicated group, restart the web
 service and add the person at the provider. Run plan and apply, then sign
 in and check access to the audit log. This also works when no superadmin
 can sign in. A rollback cannot restore a revoked local superadmin grant.
 
-### Change providers or group rules
+### Change external providers or group rules
 
 Keep the previous configuration and mapping. For an initial upgrade take
 a database backup first. Prefer migrating existing users on the original

@@ -61,7 +61,15 @@ export const sameOrigin: MiddlewareHandler<AppEnv> = async (c, next) => {
 export function requireAdmin(c: Context<AppEnv>): UserPrincipal {
   const principal = c.get("principal");
   if (!principal || !principal.isAdmin) throw unauthorized();
+  if (!SAFE_METHODS.has(c.req.method) && !freshVerification(principal))
+    throw new AppError(403, "verification_required", "Verify your passkey and try again.");
   return principal;
+}
+
+export function freshVerification(principal: UserPrincipal) {
+  return (
+    !config().IAM_NATIVE || (!!principal.authenticatedAt && principal.authenticatedAt > Date.now() - 300_000)
+  );
 }
 
 export function requireSuperadmin(c: Context<AppEnv>): UserPrincipal {

@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { maintenanceInputSchema, targetConnectSchema, targetInputSchema } from "@backups/shared/api/target";
 import { getDb } from "../db/client";
 import type { AppEnv } from "../http/env";
-import { jsonBody, requireSuperadmin } from "../http/middleware";
+import { freshVerification, jsonBody, requireSuperadmin } from "../http/middleware";
 import {
   confirmRecoveryKit,
   connectTarget,
@@ -54,6 +54,8 @@ router.post("/target/connect", async (c) => {
 /** The recovery kit as a text file. Every download is in the audit log. */
 router.get("/target/recovery-kit", async (c) => {
   const actor = requireSuperadmin(c);
+  if (!freshVerification(actor))
+    return c.redirect("/sign-in?verify=1&redirect=" + encodeURIComponent("/settings/target"));
   const now = new Date();
   const text = await downloadRecoveryKit(getDb(), actor, now);
   c.header("content-type", "text/plain; charset=utf-8");

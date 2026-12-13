@@ -20,8 +20,9 @@ upgrades, automatic updates, and what the app backs up of itself. Every environm
   and accepts request bodies of 16 MiB (the agents send their streams in
   parts of that size; `AGENT_PART_MB` changes it). Caddy and Traefik accept
   them as they are; nginx needs `client_max_body_size 20m;`.
-- **An OpenID Connect provider** for sign-in (Keycloak, Microsoft Entra ID,
-  Google, Authentik, …).
+- **An OpenID Connect provider** for sign-in. Choose
+  [IAM passkeys](configuration.md#iam-passkeys-on-a-new-installation) or
+  a direct external provider such as Keycloak.
 - **An S3-compatible bucket** for the backups ([below](#the-bucket)).
 - **Disk space** in the `data` volume for the downloads of a backup run and
   restic's cache (a few percent of the repository). The local copies of
@@ -166,6 +167,11 @@ It reads the exact version from a release tag or asks for the version
 matching the checkout. Use only a reviewed, digest-pinned build before
 the first release. Keep automatic updates off for local source builds.
 
+For [IAM passkeys](configuration.md#iam-passkeys-on-a-new-installation),
+register the additional logout URLs and set `IAM_NATIVE=1` in `.env`.
+Clear the group mappings and run `docker compose up -d` before assigning
+any administrators.
+
 Finish HTTPS, [map the first superadmin](configuration.md) and set up [the bucket](#the-bucket).
 Back up `.env` privately. The following manual setup is an alternative.
 
@@ -205,7 +211,9 @@ run the commands as root (`sudo -i`).
    ```
 
 3. **Register the app at your provider** with the redirect URL
-   `<APP_URL>/api/auth/callback/oidc`.
+   `<APP_URL>/api/auth/callback/oidc`. For
+   [IAM passkeys](configuration.md#iam-passkeys-on-a-new-installation),
+   register both logout URLs too and set `IAM_NATIVE=1` in the next step.
 4. **Create `.env`** from `.env.example` (`cp .env.example .env`,
    `chmod 600 .env`) and set production values: `BACKUPS_VERSION` (a series
    such as `0.1`), `APP_URL`, `DATABASE_URL`, a new `AUTH_SECRET` and a new

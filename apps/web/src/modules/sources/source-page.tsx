@@ -432,7 +432,6 @@ function SnapshotsCard({ source }: { source: SourceRead }) {
                     <Button asChild variant="outline" size="sm">
                       <a
                         href={snapshotDownloadUrl(source.id, snapshot.id)}
-                        download
                         aria-label={t("downloadLabel", {
                           time: format.dateTime(snapshot.time),
                           format: kind,

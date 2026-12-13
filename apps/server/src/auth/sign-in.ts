@@ -6,8 +6,14 @@ import { audit } from "../core/audit";
 import { getDb } from "../db/client";
 import { sessions, staffRevisions, users, type StaffPolicy } from "../db/schema";
 import { configured, currentPolicy } from "./policy";
+import { nativeProof } from "./native";
 
-type Proof = { userId: string; revision: string; expiresAt: Date };
+type Proof = {
+  userId: string;
+  revision: string;
+  expiresAt: Date;
+  native?: Awaited<ReturnType<typeof nativeProof>>;
+};
 // Scope the proof to one redirect callback. Neither account rows nor the
 // browser supply a token for the session hook, even on parallel sign-ins.
 const proofs = new AsyncLocalStorage<{ staff?: Proof }>();
@@ -100,12 +106,14 @@ export async function staffProfile(tokens: { idToken?: string; accessToken?: str
   )
     return null;
   const policy = active.policy;
-  const expiresAt = new Date(
-    Math.min(exp, iat + policy.maxAgeSeconds, Date.now() / 1000 + policy.maxAgeSeconds) * 1000,
-  );
+  const native = policy.mode === "native" ? await nativeProof(tokens.idToken, claims, sub) : null;
+  if (policy.mode === "native" && !native) return null;
+  const expiresAt =
+    native?.expiresAt ??
+    new Date(Math.min(exp, iat + policy.maxAgeSeconds, Date.now() / 1000 + policy.maxAgeSeconds) * 1000);
   const role =
     expiresAt > new Date() &&
-    (policy.mode === "local"
+    (policy.mode !== "groups"
       ? "local"
       : await groupRole(policy, claims, tokens.accessToken).catch(() => false));
   return db.transaction(async (tx) => {
@@ -150,7 +158,16 @@ export async function staffProfile(tokens: { idToken?: string; accessToken?: str
         });
       }
     } else if (!user.isAdmin || user.isSuperadmin !== (link.role === "superadmin")) return null;
-    request.staff = { userId: user.id, revision, expiresAt };
+    if (native) {
+      if (user.nativeCheckedAt && user.nativeCheckedAt > native.nativeCheckedAt) return null;
+      if (user.nativeRights && user.nativeRights !== native.nativeRights)
+        await tx.delete(sessions).where(eq(sessions.userId, user.id));
+      await tx
+        .update(users)
+        .set({ nativeRights: native.nativeRights, nativeCheckedAt: native.nativeCheckedAt })
+        .where(eq(users.id, user.id));
+    }
+    request.staff = { userId: user.id, revision, expiresAt, native };
     return {
       sub,
       id: sub,

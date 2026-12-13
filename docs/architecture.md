@@ -336,7 +336,18 @@ Only assigned administrators sign in through OpenID Connect. Better Auth
 verifies the ID token. `auth/sign-in.ts` checks the issuer, subject, age
 and group policy against the [reviewed mapping](configuration.md#sign-in-and-admins).
 The callback and session belong to one mapping revision. Changes through
-`cli staff` revoke the old revision. Provider tokens are never saved.
+`cli staff` revoke the old revision. External mode discards provider
+tokens. With IAM passkeys, each browser session stores its own encrypted
+ID token for the logout form. Access and refresh tokens are discarded.
+
+In native mode `auth/native.ts` checks the signed authentication time,
+session ID and protected recovery flag. IAM confirms protection, subject,
+session, groups and access revision through its status endpoint. The
+switcher checks the person separately. A failed request never advances
+the last successful check. A long snapshot download rechecks the session
+while streaming. Signed back-channel logout events end one browser by
+session ID or all sessions and switcher access by subject. Agent tokens
+and scheduled jobs have no dependency on a browser session.
 Staff routes require an admin. Integration settings, audit logs, software
 updates and management of Hub connections require a superadmin. Changes need the app's own
 `Origin`. Changes and downloads are in the audit log.

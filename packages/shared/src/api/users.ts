@@ -36,3 +36,11 @@ export type AuditEntry = z.infer<typeof auditEntrySchema>;
 export const auditListQuerySchema = pageQuerySchema;
 export const auditListSchema = z.object({ items: z.array(auditEntrySchema), total: z.number().int() });
 export type AuditList = z.infer<typeof auditListSchema>;
+
+/** One browser's RP-initiated logout. Send the ID token by form POST. */
+export const nativeLogoutSchema = z.object({
+  url: z.url(),
+  id_token_hint: z.string().min(1),
+  post_logout_redirect_uri: z.url(),
+});
+export type NativeLogout = z.infer<typeof nativeLogoutSchema>;

@@ -28,6 +28,7 @@ const base = {
   retention: DEFAULT_RETENTION,
   status: "ok" as const,
   lastRun: null,
+  lastFinishedRun: null,
   lastSuccessAt: "2026-11-20T02:00:00.000Z",
   lastSnapshot: { id: "a1b2c3d4", time: "2026-11-20T02:00:00.000Z", bytes: 5 * 1024 ** 3, files: 1200 },
   nextRunAt: "2026-11-21T02:00:00.000Z",

@@ -229,7 +229,12 @@ ls-remote` per repository and wiki (six at a time) lists the refs; an
   then `git bundle create … --all` under a temporary name in the copy,
   renamed into place; the clone is removed, also on failure. A missing
   wiki ("not found") is no wiki; a repository that cannot be listed is
-  kept, and the run fails when none can be listed.
+  kept, and the run fails when none can be listed. For an organization,
+  look up each unlisted repository at `GET /repos/{owner}/{repo}`. GitHub
+  redirects a rename to its new name. For an active destination in the
+  listing, retire each old bundle only after the previous snapshot manifest
+  contains the exact new path. A partial download in the local copy cannot
+  establish that. A wiki bundle alone can identify the old repository.
 - **HubSpot:** `sources/hubspot.ts`, with a service key (or a legacy
   private app's token), at most three requests at a time and about nine a
   second; a 429 holds back every request, also those already waiting

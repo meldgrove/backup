@@ -10,6 +10,11 @@ taken on the same day; set Snapshots or Hours to keep more.
 **Test** checks the connection, **Back up now** starts a backup at once. On the server, `cli settings` adds
 and changes sources without a browser ([below](#from-the-command-line)).
 
+If a backup fails or finishes with warnings, the source page shows the
+error or the first five warnings. **View run** opens the full list and log.
+A queued, running or cancelled retry leaves the previous result visible.
+A successful backup clears it.
+
 ## Meldgrove apps
 
 The app's server runs the
@@ -229,10 +234,13 @@ pointers only.
      so a new one is backed up from the next run on. Archived repositories
      are left out: a repository that is archived later leaves the next
      snapshot, and older snapshots keep it until the retention forgets
-     them. A repository that the list no longer shows without being
-     archived (deleted, moved to another owner, or out of the token's
-     reach) keeps its last backup: the run ends with a warning, and
-     **Test** names it. A new fine-grained token that waits for the
+     them. Backups follows renames within the organization and logs the
+     old and new names. It keeps the old repository and wiki bundles until
+     a snapshot contains their replacements, checking each separately.
+     If a repository moves outside the organization, disappears or becomes
+     inaccessible, Backups keeps its last copy and issues a warning.
+     **Test** lists these cases separately from renames.
+     A new fine-grained token that waits for the
      organization's approval sees only public repositories. When the
      organization has no active repository, or GitHub does not list it,
      the run fails and saves nothing.

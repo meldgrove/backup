@@ -128,6 +128,14 @@ describe("alerts", () => {
     const [unsent] = await getDb().select().from(sources).where(eq(sources.id, sourceId));
     expect(unsent!.alertState).toBeNull();
 
+    // A queued retry must not replace the error on the source or in the alert.
+    await getDb().insert(runs).values({ kind: "backup", sourceId, trigger: "manual", status: "queued" });
+    const source = await request("GET", `/api/v1/sources/${sourceId}`, { userId: admin.id });
+    expect(source.body).toMatchObject({
+      lastRun: { status: "queued" },
+      lastFinishedRun: { status: "failed", error: "The agent reported: pg_dump failed" },
+    });
+
     // The mail server is down, Slack takes it: sent, once.
     slackAnswer = { ok: true };
     posted.length = 0;

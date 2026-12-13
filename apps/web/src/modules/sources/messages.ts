@@ -35,6 +35,8 @@ export const messages = defineMessages({
     backupStarted: "Backup started",
     backupQueuedAgent: "Backup requested. The agent starts it when it next checks in.",
     viewRun: "View run",
+    lastRunFailed: "The last backup failed",
+    lastRunWarnings: "The last backup ended with warnings",
     // Form
     newTitle: "Add source: {kind}",
     editTitle: "Edit {name}",

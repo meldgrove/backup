@@ -139,17 +139,25 @@ describe("GitHub backups through an outline, with the real git and restic", () =
     );
   }, 120_000);
 
-  it("backs up an organization's repositories that are not archived, and drops one once it is", async () => {
+  it("backs up an organization's repositories that are not archived, drops one once it is, and follows a rename", async () => {
     await publish("acme/site", "index.html");
+    await publish("acme/site.wiki", "Home.md");
     await publish("acme/tools", "tool.sh");
     await publish("acme/old", "old.txt");
     await publish("acme/docs", "docs.md");
+    const listed = ["acme/site", "acme/tools", "acme/old", "acme/docs"];
     const archived = new Set(["acme/old"]);
     const hidden = new Set<string>();
+    /** Old names that GitHub's API redirects to a new one. */
+    const renamed = new Map<string, string>();
     const fetchImpl = (async (input: string | URL | Request) => {
       const url = new URL(String(input));
+      if (url.pathname.startsWith("/repos/")) {
+        const name = renamed.get(url.pathname.slice("/repos/".length));
+        return name ? Response.json({ full_name: name }) : new Response("{}", { status: 404 });
+      }
       expect(url.pathname).toBe("/orgs/acme/repos");
-      const page = ["acme/site", "acme/tools", "acme/old", "acme/docs"]
+      const page = listed
         .filter((name) => !hidden.has(name))
         .map((name) => ({ full_name: name, archived: archived.has(name), size: 1 }));
       return Response.json(url.searchParams.get("page") === "1" ? page : []);
@@ -192,10 +200,43 @@ describe("GitHub backups through an outline, with the real git and restic", () =
     hidden.add("acme/site");
     const third = await run(organization());
     expect(third.warnings).toContain(
-      "acme/site: GitHub no longer lists it (deleted, moved, or out of the token's reach); the snapshot keeps its last backup",
+      "acme/site: GitHub no longer lists it (deleted, or out of the token's reach); the snapshot keeps its last backup",
     );
     expect(await bundleRefs(third.snapshotId, "acme/site.bundle")).toEqual(
       await bundleRefs(first.snapshotId, "acme/site.bundle"),
     );
-  }, 120_000);
+
+    // Renamed within the organization: backed up under the new name, and the old name leaves the
+    // snapshot once one holds the new name. The new name has no wiki: the old one stays.
+    await publish("acme/home", "index.html");
+    listed.push("acme/home");
+    renamed.set("acme/site", "acme/home");
+    const wikiKept =
+      "acme/site: renamed to acme/home, whose wiki is gone or can no longer be read; the snapshot keeps the wiki's last backup";
+    const fourth = await run(organization());
+    expect(fourth.log).toContain("acme/site was renamed to acme/home: it is backed up under its new name");
+    expect(fourth.warnings).toEqual([wikiKept]);
+    expect(await bundleRefs(fourth.snapshotId, "acme/home.bundle")).toEqual(
+      sh(["ls-remote", path.join(base, "acme/home.git")])
+        .trim()
+        .split("\n")
+        .sort(),
+    );
+    expect(await bundleRefs(fourth.snapshotId, "acme/site.bundle")).toEqual(
+      await bundleRefs(first.snapshotId, "acme/site.bundle"),
+    );
+    const fifth = await run(organization());
+    expect(fifth.warnings).toEqual([wikiKept]);
+    expect(await copy("acme/site.bundle")).toBe(false);
+    await expect(bundleRefs(fifth.snapshotId, "acme/site.bundle")).rejects.toThrow();
+    expect(await bundleRefs(fifth.snapshotId, "acme/home.bundle")).toEqual(
+      await bundleRefs(fourth.snapshotId, "acme/home.bundle"),
+    );
+    // Only the old wiki is left of the old name: still found, still kept.
+    const sixth = await run(organization());
+    expect(sixth.warnings).toEqual([wikiKept]);
+    expect(await bundleRefs(sixth.snapshotId, "acme/site.wiki.bundle")).toEqual(
+      await bundleRefs(first.snapshotId, "acme/site.wiki.bundle"),
+    );
+  }, 180_000);
 });

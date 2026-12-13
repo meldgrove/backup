@@ -18,7 +18,8 @@ import { readSetting, readSettingForUpdate, updateSetting, writeSetting } from "
 import { audit } from "../core/audit";
 import { isOperator, type Actor } from "../auth/principal";
 import { latestRun } from "../runs/service";
-import { listSourceRows, sourceProblems, sourceViews } from "../sources/service";
+import { sourceProblem } from "../sources/schedule";
+import { listSourceRows, sourceViews } from "../sources/service";
 import { readTarget } from "../target/target";
 import { postSlackMessage, slackEscape } from "./slack";
 import { smtpReply } from "./smtp-reply";
@@ -276,17 +277,23 @@ export async function checkAlerts(db: Db, now = new Date()) {
   const settings = await stored(db);
   const rows = await listSourceRows(db);
   const views = await sourceViews(db, rows, now);
-  // Not the displayed status: a queued or running backup must not hide a problem.
-  const problems = await sourceProblems(db, rows, now);
   let healthy = true;
   for (const view of views) {
     const row = rows.find((item) => item.id === view.id)!;
-    const problem = problems.get(view.id) ?? null;
+    // Use the same finished run for both the decision and the message, even during a retry.
+    const problem = sourceProblem({
+      enabled: row.enabled,
+      schedule: row.schedule,
+      createdAt: row.createdAt,
+      lastSuccessAt: row.lastSuccessAt,
+      lastFinished: view.lastFinishedRun,
+      now,
+    });
     if (problem) healthy = false;
     if (problem && row.alertState !== problem) {
       const detail =
         problem === "failed"
-          ? (view.lastRun?.error ?? "See the run in the app.")
+          ? (view.lastFinishedRun?.error ?? "See the run in the app.")
           : `The last successful backup: ${view.lastSuccessAt ?? "never"}.`;
       await notify(db, row.id, problem, {
         subject: `Backup ${problemText[problem]}: ${view.name}`,

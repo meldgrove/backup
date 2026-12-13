@@ -390,8 +390,15 @@ describe("the GitHub source", () => {
   });
 
   describe("for an organization", () => {
-    /** The organization's listing, 100 a page: these repositories, then as many archived ones as asked. */
-    const organizationApi = (repositories: object[], archivedExtra = 0) => {
+    /**
+     * The organization's listing, 100 a page: these repositories, then as many archived ones as asked;
+     * and the new names of renamed or moved repositories.
+     */
+    const organizationApi = (
+      repositories: object[],
+      archivedExtra = 0,
+      renamed: Record<string, string> = {},
+    ) => {
       const all = [
         ...repositories,
         ...Array.from({ length: archivedExtra }, (_, index) => ({
@@ -405,6 +412,11 @@ describe("the GitHub source", () => {
         const url = new URL(String(input));
         requests.push(`${url.pathname}${url.search}`);
         expect(new Headers(init?.headers).get("authorization")).toBe(`Bearer ${TOKEN}`);
+        // GitHub redirects the old name of a renamed or moved repository; fetch follows.
+        const name = url.pathname.startsWith("/repos/")
+          ? renamed[url.pathname.slice("/repos/".length)]
+          : undefined;
+        if (name) return Response.json({ full_name: name });
         if (url.pathname !== "/orgs/acme/repos") return new Response("{}", { status: 404 });
         const page = Number(url.searchParams.get("page"));
         return new Response(JSON.stringify(all.slice((page - 1) * 100, page * 100)), {
@@ -479,7 +491,7 @@ describe("the GitHub source", () => {
         ]);
         const listing = await organizationOutline("acme", api).list(new Map());
         expect(listing.warnings).toContain(
-          "acme/private: GitHub no longer lists it (deleted, moved, or out of the token's reach); the snapshot keeps its last backup",
+          "acme/private: GitHub no longer lists it (deleted, or out of the token's reach); the snapshot keeps its last backup",
         );
         expect(listing.keep!("acme/private.bundle")).toBe(true);
         expect(listing.keep!("acme/private.wiki.bundle")).toBe(true);
@@ -487,6 +499,158 @@ describe("the GitHub source", () => {
         expect((await testGithub(sourceOf([], "acme"), endpoints(api))).message).toBe(
           "GitHub answers: 1 repository and 1 wiki to back up. 1 repository of the last backup is no longer listed for the token (acme/private); runs keep its last backup; 1 archived repository is left out.",
         );
+      } finally {
+        await rm(copy, { recursive: true, force: true });
+      }
+    });
+
+    it("follows a repository renamed within the organization, and keeps one moved away or gone", async () => {
+      // The last snapshot holds acme/tools under its new name already; acme/site's download was cut
+      // short by a restart (in the copy, not in the snapshot); acme/locked has none yet.
+      const copy = stagingDir(SOURCE_ID);
+      await mkdir(path.join(copy, "acme"), { recursive: true });
+      const held = [
+        "acme/tools.bundle",
+        "acme/website.bundle",
+        "acme/website.wiki.bundle",
+        "acme/toolbox.bundle",
+        "acme/toolbox.wiki.bundle",
+        "acme/retired.bundle",
+        "acme/locked-old.bundle",
+        "acme/handed.bundle",
+        "acme/deleted.bundle",
+      ];
+      for (const file of [...held, "acme/site.bundle"]) {
+        await writeFile(path.join(copy, file), "");
+      }
+      const previous = new Map(held.map((file) => [file, "version"]));
+      const renamed = {
+        "acme/website": "acme/site",
+        "acme/toolbox": "acme/tools",
+        "acme/retired": "acme/old",
+        "acme/locked-old": "acme/locked",
+        "acme/handed": "other/handed",
+      };
+      try {
+        // acme/locked is listed, but git cannot list its refs now.
+        const { requests, api } = organizationApi(
+          [
+            { full_name: "acme/site", archived: false, size: 1 },
+            { full_name: "acme/tools", archived: false, size: 1 },
+            { full_name: "acme/locked", archived: false, size: 1 },
+            { full_name: "acme/old", archived: true, size: 1 },
+          ],
+          0,
+          renamed,
+        );
+        const log: string[] = [];
+        const listing = await organizationOutline("acme", api, async (line) => void log.push(line)).list(
+          previous,
+        );
+        expect(log).toEqual(
+          expect.arrayContaining([
+            "acme/locked-old was renamed to acme/locked: it is backed up under its new name",
+            "acme/retired was renamed to acme/old, which is archived: it is left out",
+            "acme/toolbox was renamed to acme/tools: it is backed up under its new name",
+            "acme/website was renamed to acme/site: it is backed up under its new name",
+          ]),
+        );
+        expect(listing.warnings).toEqual([
+          "acme/deleted: GitHub no longer lists it (deleted, or out of the token's reach); the snapshot keeps its last backup",
+          "acme/handed: GitHub now calls it other/handed, which this source does not back up; the snapshot keeps its last backup",
+          "acme/toolbox: renamed to acme/tools, whose wiki is gone or can no longer be read; the snapshot keeps the wiki's last backup",
+          "1 repository or wiki could not be listed; the snapshot keeps their last backup, if any",
+        ]);
+        // Renamed: a file of the old name leaves the snapshot once the last snapshot holds the new name's.
+        expect(listing.keep!("acme/toolbox.bundle")).toBe(false);
+        expect(listing.keep!("acme/retired.bundle")).toBe(false);
+        // Until then it stays: acme/site's download was cut short, its wiki is downloaded only now,
+        // acme/locked could not be listed, acme/tools has no wiki.
+        expect(listing.keep!("acme/website.bundle")).toBe(true);
+        expect(listing.keep!("acme/website.wiki.bundle")).toBe(true);
+        expect(listing.keep!("acme/locked-old.bundle")).toBe(true);
+        expect(listing.keep!("acme/toolbox.wiki.bundle")).toBe(true);
+        // Moved away or gone: kept.
+        expect(listing.keep!("acme/handed.bundle")).toBe(true);
+        expect(listing.keep!("acme/deleted.bundle")).toBe(true);
+        // Only the names the listing no longer shows are looked up.
+        expect(requests.filter((request) => request.startsWith("/repos/")).sort()).toEqual([
+          "/repos/acme/deleted",
+          "/repos/acme/handed",
+          "/repos/acme/locked-old",
+          "/repos/acme/retired",
+          "/repos/acme/toolbox",
+          "/repos/acme/website",
+        ]);
+
+        // The next run: acme/toolbox's bundle left the snapshot, its wiki is still found and kept.
+        await rm(path.join(copy, "acme/toolbox.bundle"));
+        previous.delete("acme/toolbox.bundle");
+        const next = await organizationOutline("acme", api).list(previous);
+        expect(next.keep!("acme/toolbox.wiki.bundle")).toBe(true);
+        expect(next.warnings).toContain(
+          "acme/toolbox: renamed to acme/tools, whose wiki is gone or can no longer be read; the snapshot keeps the wiki's last backup",
+        );
+
+        const tested = organizationApi(
+          [
+            { full_name: "acme/site", archived: false, size: 1 },
+            { full_name: "acme/tools", archived: false, size: 1 },
+            { full_name: "acme/old", archived: true, size: 1 },
+          ],
+          0,
+          renamed,
+        );
+        expect((await testGithub(sourceOf([], "acme"), endpoints(tested.api))).message).toBe(
+          "GitHub answers: 2 repositories and 1 wiki to back up. 3 repositories were renamed since the last backup (acme/retired → acme/old, acme/toolbox → acme/tools, acme/website → acme/site); runs follow the new names; 3 repositories of the last backup are no longer listed for the token (acme/deleted, acme/handed → other/handed, acme/locked-old → acme/locked); runs keep their last backup; 1 archived repository is left out.",
+        );
+      } finally {
+        await rm(copy, { recursive: true, force: true });
+      }
+    });
+
+    it("keeps each old bundle across a case-only rename until its exact replacement is saved", async () => {
+      const copy = stagingDir(SOURCE_ID);
+      await mkdir(path.join(copy, "Acme"), { recursive: true });
+      const old = ["Acme/Site.bundle", "Acme/Site.wiki.bundle"];
+      for (const file of old) await writeFile(path.join(copy, file), "");
+      const previous = new Map(old.map((file) => [file, "version"]));
+      const { api, requests } = organizationApi([{ full_name: "acme/site", archived: false, size: 1 }]);
+      try {
+        const outline = organizationOutline("acme", api);
+        const first = await outline.list(previous);
+        expect(old.map((file) => first.keep!(file))).toEqual([true, true]);
+        previous.set("acme/site.bundle", "version");
+        const second = await outline.list(previous);
+        expect(old.map((file) => second.keep!(file))).toEqual([false, true]);
+        previous.set("acme/site.wiki.bundle", "version");
+        const third = await outline.list(previous);
+        expect(old.map((file) => third.keep!(file))).toEqual([false, false]);
+        expect(third.warnings).toEqual([]);
+        expect(requests.some((url) => url.startsWith("/repos/"))).toBe(false);
+      } finally {
+        await rm(copy, { recursive: true, force: true });
+      }
+    });
+
+    it("keeps a renamed repository's old name while the new name is held only in another case", async () => {
+      // The redirect still reports Tools, but this run will write the listing's path, tools.
+      const copy = stagingDir(SOURCE_ID);
+      await mkdir(path.join(copy, "acme"), { recursive: true });
+      const held = ["acme/toolbox.bundle", "acme/Tools.bundle"];
+      for (const file of held) await writeFile(path.join(copy, file), "");
+      try {
+        const { api } = organizationApi([{ full_name: "acme/tools", archived: false, size: 1 }], 0, {
+          "acme/toolbox": "acme/Tools",
+        });
+        const listing = await organizationOutline("acme", api).list(
+          new Map(held.map((file) => [file, "version"])),
+        );
+        expect(listing.items.map((item) => item.path)).toEqual(["acme/tools.bundle"]);
+        // acme/Tools.bundle leaves the snapshot under that path: should acme/tools.bundle fail now,
+        // acme/toolbox.bundle still holds the repository.
+        expect(listing.keep!("acme/toolbox.bundle")).toBe(true);
+        expect(listing.warnings).toEqual([]);
       } finally {
         await rm(copy, { recursive: true, force: true });
       }

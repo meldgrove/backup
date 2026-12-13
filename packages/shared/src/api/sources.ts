@@ -427,6 +427,8 @@ const sourceBase = {
   retention: retentionSchema,
   status: sourceStatusSchema,
   lastRun: runSchema.nullable(),
+  /** The last backup result, even while a retry is active or after one was cancelled. */
+  lastFinishedRun: runSchema.pick({ id: true, status: true, error: true, warnings: true }).nullable(),
   lastSuccessAt: z.string().nullable(),
   /** The last successful run's snapshot. */
   lastSnapshot: snapshotSummarySchema.nullable(),

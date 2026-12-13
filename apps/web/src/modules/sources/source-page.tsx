@@ -36,6 +36,7 @@ import { common } from "@/i18n/common";
 import { errorMessage } from "@/lib/api";
 import { useFormatter } from "@/lib/format";
 import { runsQuery } from "@/modules/runs/api";
+import { RunProblems } from "@/modules/runs/run-problems";
 import { RunsTable } from "@/modules/runs/runs-table";
 import {
   snapshotDownloadUrl,
@@ -190,6 +191,29 @@ function SkipDetail({ skip }: { skip: Partial<Skip> }) {
 
 /** Repositories the overview names; the edit page has all of them. */
 const SHOWN_REPOSITORIES = 10;
+
+/** What went wrong in the last backup that failed or ended with warnings: why the status says so. */
+function LastRunProblems({ run }: { run: NonNullable<Source["lastFinishedRun"]> }) {
+  const t = useT(messages);
+  if (run.status !== "failed" && run.status !== "warning") return null;
+  return (
+    <RunProblems
+      run={run.error ? { error: run.error, warnings: [] } : run}
+      errorTitle={t("lastRunFailed")}
+      warningsTitle={t("lastRunWarnings")}
+      limit={5}
+      footer={
+        <Link
+          to="/runs/$id"
+          params={{ id: run.id }}
+          className="text-link font-medium underline underline-offset-4"
+        >
+          {t("viewRun")}
+        </Link>
+      }
+    />
+  );
+}
 
 function OverviewCard({ source }: { source: SourceRead }) {
   const t = useT(messages);
@@ -543,6 +567,7 @@ function SourceView({ source }: { source: SourceRead }) {
         }
       />
       {testResult ? <TestResult result={testResult} onDismiss={() => setTestResult(null)} /> : null}
+      {source.lastFinishedRun ? <LastRunProblems run={source.lastFinishedRun} /> : null}
       <OverviewCard source={source} />
       {source.config && source.kind === "app" ? (
         <AgentCard source={source} onNewToken={() => setConfirmToken(true)} />

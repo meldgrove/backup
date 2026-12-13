@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { CircleX, Square, TriangleAlert } from "lucide-react";
+import { Square } from "lucide-react";
 import { toast } from "sonner";
-import { Alert, AlertDescription, AlertTitle } from "@meldgrove/ui/alert";
 import { Button } from "@meldgrove/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@meldgrove/ui/card";
 import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
@@ -18,6 +17,7 @@ import { errorMessage } from "@/lib/api";
 import { useFormatter } from "@/lib/format";
 import { runDuration, runQuery, useCancelRun } from "./api";
 import { messages } from "./messages";
+import { RunProblems } from "./run-problems";
 
 function RunView({ run }: { run: RunDetail }) {
   const t = useT(messages);
@@ -47,28 +47,7 @@ function RunView({ run }: { run: RunDetail }) {
           ) : null
         }
       />
-      {run.error ? (
-        <Alert variant="destructive">
-          <CircleX />
-          <AlertTitle>{t("error")}</AlertTitle>
-          <AlertDescription className="break-words">{run.error}</AlertDescription>
-        </Alert>
-      ) : null}
-      {run.warnings.length ? (
-        <Alert className="border-amber-300 dark:border-amber-500/40">
-          <TriangleAlert className="text-amber-600" />
-          <AlertTitle>{t("warnings")}</AlertTitle>
-          <AlertDescription>
-            <ul className="list-disc pl-4">
-              {run.warnings.map((warning, index) => (
-                <li key={index} className="break-words">
-                  {warning}
-                </li>
-              ))}
-            </ul>
-          </AlertDescription>
-        </Alert>
-      ) : null}
+      <RunProblems run={run} />
       <Card>
         <CardHeader>
           <CardTitle>

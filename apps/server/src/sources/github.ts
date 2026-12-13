@@ -184,22 +184,26 @@ function api(url: string, token: string, endpoints: GithubEndpoints, signal: Abo
   });
 }
 
-/** The repository's size from the REST API (its `size`, in KB); null when unknown. */
-async function repositoryBytes(
+/** GitHub redirects the old name of a renamed or transferred repository to its current one. */
+async function repositoryInfo(
   repository: string,
   token: string,
   endpoints: GithubEndpoints,
   signal: AbortSignal,
-): Promise<number | null> {
-  if (!endpoints.api) return null;
+): Promise<{ bytes: number | null; name: string | null } | null> {
+  if (!endpoints.api || !GITHUB_REPOSITORY.test(repository)) return null;
   try {
     const response = await api(`${endpoints.api}/repos/${repository}`, token, endpoints, signal);
     if (!response.ok) {
       await response.body?.cancel();
       return null;
     }
-    const body = (await response.json()) as { size?: unknown };
-    return typeof body.size === "number" && body.size >= 0 ? body.size * 1024 : null;
+    const body = (await response.json()) as { size?: unknown; full_name?: unknown };
+    return {
+      bytes: typeof body.size === "number" && body.size >= 0 ? body.size * 1024 : null,
+      name:
+        typeof body.full_name === "string" && GITHUB_REPOSITORY.test(body.full_name) ? body.full_name : null,
+    };
   } catch (error) {
     if (signal.aborted) throw error;
     return null;
@@ -273,23 +277,60 @@ function selectRepositories(
 }
 
 /**
- * The organization's repositories that the last snapshot holds (their bundles in the copy) and that
- * its listing no longer shows, not even as archived: deleted, moved, or out of the token's reach (a new
- * token that waits for the organization's approval sees only public ones). They keep their last backup.
+ * The organization's repositories that the last snapshot holds (their bundles in the copy, or only
+ * their wikis') and that its listing no longer shows, not even as archived: renamed, moved, deleted,
+ * or out of the token's reach (a new token that waits for the organization's approval sees only
+ * public ones).
  */
 async function unlisted(copy: string, organization: string, selection: Selection): Promise<string[]> {
-  const listed = new Set(selection.repositories.map((name) => name.toLowerCase()));
-  const found: string[] = [];
+  // A change in capitalization also changes the bundle path in a snapshot.
+  const listed = new Set(selection.repositories);
+  const found = new Set<string>();
   for (const owner of await readdir(copy, { withFileTypes: true }).catch(() => [])) {
     if (!owner.isDirectory() || owner.name.toLowerCase() !== organization.toLowerCase()) continue;
     for (const file of await readdir(path.join(copy, owner.name)).catch(() => [])) {
-      if (!file.endsWith(".bundle") || file.endsWith(".wiki.bundle")) continue;
-      const repository = `${owner.name}/${file.slice(0, -".bundle".length)}`;
-      const key = repository.toLowerCase();
-      if (!listed.has(key) && !selection.archived.has(key)) found.push(repository);
+      if (!file.endsWith(".bundle")) continue;
+      const name = file.slice(0, -(file.endsWith(".wiki.bundle") ? ".wiki.bundle" : ".bundle").length);
+      const repository = `${owner.name}/${name}`;
+      if (!listed.has(repository) && !selection.archived.has(repository.toLowerCase())) found.add(repository);
     }
   }
-  return found.sort();
+  return [...found].sort();
+}
+
+/**
+ * A repository of the last backup that the organization's listing no longer shows, and what became
+ * of it: renamed within the organization (the source backs it up under its new name, or leaves it out
+ * as archived), moved to a name the source does not back up, or gone (deleted, or out of the token's
+ * reach).
+ */
+type Missing =
+  { repository: string; state: "renamed" | "moved"; name: string } | { repository: string; state: "gone" };
+
+async function missingRepositories(
+  copy: string,
+  organization: string,
+  selection: Selection,
+  token: string,
+  endpoints: GithubEndpoints,
+  signal: AbortSignal,
+): Promise<Missing[]> {
+  // The listing determines the exact path used for the new bundle, including capitalization.
+  const active = new Map(selection.repositories.map((name) => [name.toLowerCase(), name]));
+  return inParallel(
+    await unlisted(copy, organization, selection),
+    PARALLEL,
+    async (repository): Promise<Missing> => {
+      const canonical = active.get(repository.toLowerCase());
+      if (canonical) return { repository, state: "renamed", name: canonical };
+      const name = (await repositoryInfo(repository, token, endpoints, signal))?.name;
+      if (!name || name.toLowerCase() === repository.toLowerCase()) return { repository, state: "gone" };
+      const listed = active.get(name.toLowerCase());
+      if (listed || selection.archived.has(name.toLowerCase()))
+        return { repository, state: "renamed", name: listed ?? name };
+      return { repository, state: "moved", name };
+    },
+  );
 }
 
 /** Runs `work` for each item, `limit` at a time; the first error stops the rest from starting. */
@@ -346,7 +387,7 @@ async function checkRepository(
   const wiki = await listRefs(remoteUrl(endpoints.git, repository, true), env, signal);
   const bytes =
     refs.lines.length > 0
-      ? (knownBytes ?? (await repositoryBytes(repository, token, endpoints, signal)))
+      ? (knownBytes ?? (await repositoryInfo(repository, token, endpoints, signal))?.bytes ?? null)
       : null;
   return { repository, refs, wiki, bytes };
 }
@@ -355,6 +396,8 @@ const refusal = (refs: Refs) =>
   refs.state === "failed" ? refs.message : "not found, or the token may not read it";
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+/** The first three names, and an ellipsis for the rest. */
+const some = (names: string[]) => `${names.slice(0, 3).join(", ")}${names.length > 3 ? ", …" : ""}`;
 
 /** Can the token read every repository, and how much is there? */
 export async function testGithub(
@@ -366,11 +409,23 @@ export async function testGithub(
   const signal = AbortSignal.timeout(TEST_TIMEOUT_MS);
   let selection: Selection;
   let checked: Checked[];
+  let missing: Missing[];
   try {
     selection = await selectRepositories(config, token, endpoints, signal);
     checked = await inParallel(selection.repositories, PARALLEL, (repository) =>
       checkRepository(repository, token, endpoints, signal, selection.sizes.get(repository)),
     );
+    missing =
+      config.organization === null
+        ? []
+        : await missingRepositories(
+            stagingDir(source.id),
+            config.organization,
+            selection,
+            token,
+            endpoints,
+            signal,
+          );
   } catch (error) {
     return {
       ok: false,
@@ -414,11 +469,20 @@ export async function testGithub(
   const wikis = checked.filter((item) => item.wiki?.state === "refs" && item.wiki.lines.length > 0).length;
   const wikiFailures = checked.filter((item) => item.wiki?.state === "failed").length;
   const sizes = filled.map((item) => item.bytes).filter((bytes): bytes is number => bytes !== null);
-  const missing =
-    config.organization === null ? [] : await unlisted(stagingDir(source.id), config.organization, selection);
+  const renamed = missing.flatMap((item) =>
+    item.state === "renamed" ? [`${item.repository} → ${item.name}`] : [],
+  );
+  const lost = missing.flatMap((item) =>
+    item.state === "renamed"
+      ? []
+      : [item.state === "moved" ? `${item.repository} → ${item.name}` : item.repository],
+  );
   const notes = [
-    missing.length > 0
-      ? `${plural(missing.length, "repository", "repositories")} of the last backup ${missing.length === 1 ? "is" : "are"} no longer listed for the token (${missing.slice(0, 3).join(", ")}${missing.length > 3 ? ", …" : ""}); runs keep ${missing.length === 1 ? "its" : "their"} last backup`
+    renamed.length > 0
+      ? `${plural(renamed.length, "repository was", "repositories were")} renamed since the last backup (${some(renamed)}); runs follow the new ${renamed.length === 1 ? "name" : "names"}`
+      : null,
+    lost.length > 0
+      ? `${plural(lost.length, "repository", "repositories")} of the last backup ${lost.length === 1 ? "is" : "are"} no longer listed for the token (${some(lost)}); runs keep ${lost.length === 1 ? "its" : "their"} last backup`
       : null,
     archived > 0
       ? `${plural(archived, "archived repository is", "archived repositories are")} left out`
@@ -461,7 +525,7 @@ export function githubOutline(
     // A repository whose size GitHub does not say, and a wiki, may be of any size:
     // each is a part of its own (planParts).
     unknownSize: Number.MAX_SAFE_INTEGER,
-    async list() {
+    async list(previous) {
       const selection = await selectRepositories(config, token, endpoints, options.signal);
       const { repositories, sizes } = selection;
       const archived = selection.archived.size;
@@ -526,12 +590,52 @@ export function githubOutline(
         }
       }
       if (config.organization !== null) {
-        for (const repository of await unlisted(copy, config.organization, selection)) {
+        const listed = new Set(items.map((item) => item.path.toLowerCase()));
+        const missing = await missingRepositories(
+          copy,
+          config.organization,
+          selection,
+          token,
+          endpoints,
+          options.signal,
+        );
+        for (const item of missing) {
+          const { repository } = item;
+          if (item.state === "renamed" && selection.archived.has(item.name.toLowerCase())) {
+            // Archived under its new name: left out, as every archived repository.
+            await options.log(`${repository} was renamed to ${item.name}, which is archived: it is left out`);
+            continue;
+          }
+          if (item.state === "renamed") {
+            await options.log(
+              `${repository} was renamed to ${item.name}: it is backed up under its new name`,
+            );
+            // Only the last snapshot proves a replacement exists at this exact path. The local
+            // copy can contain an interrupted download. Treat the wiki and repository separately.
+            for (const [old, now, wiki] of [
+              [bundlePath(repository), bundlePath(item.name), false],
+              [wikiPath(repository), wikiPath(item.name), true],
+            ] as const) {
+              const included = listed.has(now.toLowerCase()) || kept.has(now.toLowerCase());
+              if (included && previous.has(now)) continue;
+              if (!(await inCopy(copy, old))) continue;
+              keep(old);
+              if (included) continue;
+              warnings.push(
+                wiki
+                  ? `${repository}: renamed to ${item.name}, whose wiki is gone or can no longer be read; the snapshot keeps the wiki's last backup`
+                  : `${repository}: renamed to ${item.name}, which has nothing to back up; the snapshot keeps its last backup`,
+              );
+            }
+            continue;
+          }
+          warnings.push(
+            item.state === "moved"
+              ? `${repository}: GitHub now calls it ${item.name}, which this source does not back up; the snapshot keeps its last backup`
+              : `${repository}: GitHub no longer lists it (deleted, or out of the token's reach); the snapshot keeps its last backup`,
+          );
           keep(bundlePath(repository));
           keep(wikiPath(repository));
-          warnings.push(
-            `${repository}: GitHub no longer lists it (deleted, moved, or out of the token's reach); the snapshot keeps its last backup`,
-          );
         }
       }
       if (checked.every((item) => item.refs.state !== "refs")) {

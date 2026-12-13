@@ -48,6 +48,7 @@ export const messages = defineMessages({
     filesChanged: "Changed files",
     noStats: "No statistics yet.",
     warnings: "Warnings",
+    moreWarnings: "{count} more on the run's page",
     error: "Error",
     log: "Log",
     logLabel: "Log of this run",

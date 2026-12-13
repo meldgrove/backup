@@ -46,6 +46,66 @@ describe("source page", () => {
     expect(requests(fetch, "GET /runs")[0]!.url).toContain(`sourceId=${IDS.drive}`);
   });
 
+  it("says what went wrong in the last backup, with a link to its run", async () => {
+    const warnings = Array.from({ length: 7 }, (_, index) => `acme/repo-${index}: the wiki is gone`);
+    const finished = run({
+      sourceId: IDS.github,
+      sourceName: "Code",
+      sourceKind: "github",
+      status: "warning",
+      warnings,
+    });
+    // A retry that was cancelled since: the status still comes from the finished backup.
+    stubSource(
+      githubSource({
+        status: "warning",
+        lastRun: run({
+          id: "0b5a3e5e-3c1f-4d8e-9f3a-0000000000a2",
+          sourceId: IDS.github,
+          status: "cancelled",
+          error: "Cancelled",
+        }),
+        lastFinishedRun: finished,
+      }),
+    );
+    renderPage(<SourcePage id={IDS.github} />);
+    const title = await screen.findByText("The last backup ended with warnings");
+    const alert = title.closest("[role=alert]") as HTMLElement;
+    expect(
+      within(alert)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual([...warnings.slice(0, 5), "2 more on the run's page"]);
+    expect(within(alert).getByRole("link", { name: "View run" })).toHaveAttribute("href", `/runs/${IDS.run}`);
+    expect(screen.queryByText("Cancelled")).not.toBeInTheDocument();
+  });
+
+  it("shows the error of a failed last backup, and nothing after a good one", async () => {
+    stubSource(
+      driveSource({
+        status: "failed",
+        lastFinishedRun: run({
+          sourceId: IDS.drive,
+          status: "failed",
+          error: "The snapshot could not be tagged",
+          warnings: ["A file was skipped"],
+          stats: null,
+        }),
+      }),
+    );
+    const { unmount } = renderPage(<SourcePage id={IDS.drive} />);
+    const title = await screen.findByText("The last backup failed");
+    expect(title.closest("[role=alert]")).toHaveTextContent("The snapshot could not be tagged");
+    expect(screen.queryByText("A file was skipped")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "View run" })).toHaveAttribute("href", `/runs/${IDS.run}`);
+    unmount();
+
+    stubSource(driveSource({ status: "ok", lastFinishedRun: run({ sourceId: IDS.drive }) }));
+    renderPage(<SourcePage id={IDS.drive} />);
+    expect(await screen.findByRole("heading", { name: "Team drive" })).toBeInTheDocument();
+    expect(screen.queryByText(/^The last backup/)).not.toBeInTheDocument();
+  });
+
   it("backs up now and leads to the run", async () => {
     const fetch = stubSource(driveSource(), {
       [`POST /sources/${IDS.drive}/run`]: { status: 202, body: run({ status: "queued" }) },

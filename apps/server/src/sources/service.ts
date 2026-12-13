@@ -21,7 +21,7 @@ import { audit } from "../core/audit";
 import { notFound, validationError } from "../http/errors";
 import type { Actor } from "../auth/principal";
 import { runView } from "../runs/service";
-import { nextRunAfter, sourceProblem, sourceStatus } from "./schedule";
+import { nextRunAfter, sourceStatus } from "./schedule";
 import { skipOf } from "./skip";
 
 export type SourceRow = typeof sources.$inferSelect;
@@ -99,14 +99,19 @@ function decryptOrNull(value: string | undefined): string | null {
 
 /** The newest run and the newest finished run of each source. */
 async function runsBySource(db: DbOrTx, ids: string[]) {
-  if (ids.length === 0) return { newest: new Map(), finished: new Map() };
   const newest = await db
     .selectDistinctOn([runs.sourceId])
     .from(runs)
     .where(and(inArray(runs.sourceId, ids), eq(runs.kind, "backup")))
     .orderBy(runs.sourceId, desc(runs.queuedAt));
   const finished = await db
-    .selectDistinctOn([runs.sourceId], { sourceId: runs.sourceId, status: runs.status })
+    .selectDistinctOn([runs.sourceId], {
+      sourceId: runs.sourceId,
+      id: runs.id,
+      status: runs.status,
+      error: runs.error,
+      warnings: runs.warnings,
+    })
     .from(runs)
     .where(
       and(
@@ -118,17 +123,21 @@ async function runsBySource(db: DbOrTx, ids: string[]) {
     .orderBy(runs.sourceId, desc(runs.queuedAt));
   return {
     newest: new Map(newest.map((row) => [row.sourceId!, row])),
-    finished: new Map(finished.map((row) => [row.sourceId!, { status: row.status as RunStatus }])),
+    finished: new Map(
+      finished.map(({ sourceId, status, ...run }) => [sourceId!, { ...run, status: status as RunStatus }]),
+    ),
   };
 }
 
 export async function sourceViews(db: DbOrTx, rows: SourceRow[], now = new Date()): Promise<Source[]> {
+  if (rows.length === 0) return [];
   const { newest, finished } = await runsBySource(
     db,
     rows.map((row) => row.id),
   );
   return rows.map((row): Source => {
     const latest = newest.get(row.id) ?? null;
+    const lastFinished = finished.get(row.id) ?? null;
     const active = latest && ["queued", "running"].includes(latest.status) ? latest : null;
     const base = {
       id: row.id,
@@ -142,10 +151,11 @@ export async function sourceViews(db: DbOrTx, rows: SourceRow[], now = new Date(
         createdAt: row.createdAt,
         lastSuccessAt: row.lastSuccessAt,
         active: active ? { status: active.status as RunStatus } : null,
-        lastFinished: finished.get(row.id) ?? null,
+        lastFinished,
         now,
       }),
       lastRun: latest ? runView(latest, row.name, row.kind) : null,
+      lastFinishedRun: lastFinished,
       lastSuccessAt: row.lastSuccessAt?.toISOString() ?? null,
       lastSnapshot: row.lastSnapshot ?? null,
       nextRunAt: row.enabled ? (row.nextRunAt?.toISOString() ?? null) : null,
@@ -238,27 +248,6 @@ export async function sourceViews(db: DbOrTx, rows: SourceRow[], now = new Date(
       },
     };
   });
-}
-
-/** Each source's problem for alerts and the heartbeat (`sourceProblem`), whatever runs now. */
-export async function sourceProblems(db: DbOrTx, rows: SourceRow[], now = new Date()) {
-  const { finished } = await runsBySource(
-    db,
-    rows.map((row) => row.id),
-  );
-  return new Map(
-    rows.map((row) => [
-      row.id,
-      sourceProblem({
-        enabled: row.enabled,
-        schedule: row.schedule,
-        createdAt: row.createdAt,
-        lastSuccessAt: row.lastSuccessAt,
-        lastFinished: finished.get(row.id) ?? null,
-        now,
-      }),
-    ]),
-  );
 }
 
 export async function listSourceRows(db: DbOrTx) {

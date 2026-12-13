@@ -1,6 +1,6 @@
 Backup
 Copyright 2026 ProjectTogether gGmbH
-https://github.com/projecttogether/backup/tree/9d55790804918c2e6244c912469c5753c4d5d227
+https://github.com/projecttogether/backup/tree/37f104c420e840e1a1840f2be72e9f760ca6ac0d
 
 Meldgrove Backups adapts the source connectors, storage, notifications,
 retention, restart handling and their tests and documentation. Changes

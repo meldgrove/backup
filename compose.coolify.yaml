@@ -96,14 +96,10 @@ services:
       retries: 3
       start_period: 30s
 
-  # Automatic updates and the update button of superadmins (docs/coolify.md). With
-  # UPDATE_DEPLOY_HOOK_URL set, it calls Coolify's deploy link when the tag in
-  # BACKUPS_VERSION points to a new image: the tag decides what installs, so
-  # admins cannot choose the channel in the app. Only the app reaches its API:
-  # never publish a port.
-  # With UPDATER_TOKEN set, its API takes only requests that carry the token.
+  # The deploy hook follows the configured image tag. Superadmins choose
+  # Stable or Manual only. Keep the updater API private and set UPDATER_TOKEN.
   updater:
-    image: ghcr.io/meldgrove/updater:${UPDATER_VERSION:-0.2}
+    image: ghcr.io/meldgrove/updater:${UPDATER_VERSION:-0.3.1}
     pull_policy: always
     restart: unless-stopped
     environment:

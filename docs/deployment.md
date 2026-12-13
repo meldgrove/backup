@@ -452,30 +452,29 @@ automatic updates.
 The `updater` service ([meldgrove/updater](https://github.com/meldgrove/updater))
 checks for new releases.
 
-Only **Stable** supports automatic installation. With a compatible updater
-and a refreshed host setup, superadmins can confirm a single **Unstable**
-release candidate or the checked build of the current **main** commit.
-Both may contain untested features. The confirmation pins the version
-and image digest. Neither changes automatic updates. An unavailable build
-or unsupported host cannot be selected. Keep automation off if required.
-Never downgrade a migrated database.
+A superadmin selects one mode for the installation in **Updates**.
 
-Set `UPDATER_VERSION` in the Compose environment to select the updater
-image tag. Both Compose files keep the previous default (`0.2`) when
-unset. That default alone does not guarantee support for one-time builds.
-Keep installs off until the updater and the Linux host setup both verify
-the selected digest. Run the host setup again from the selected updater
-image. A platform hook that follows a tag cannot install one-time builds.
+- **Stable** (default) installs final releases in the current series
+  after the configured delay (`UPDATE_COOLDOWN`, normally three days).
+- **Unstable** installs the newest eligible release candidate or final
+  release. Candidates may include experimental features.
+- **main** follows the latest verified build of the current main commit
+  for development. It may contain untested changes.
+- **Manual only** keeps checking. Each installation needs a click in the app.
 
-On older installations, switch
-Preview to Stable and disable external hooks that follow development
-images. The old `preview` tag stays frozen. Before changing versions,
-check the upgrade steps and database compatibility. Do not downgrade
-a migrated database.
+Unstable and main skip the delay and install at the next successful check,
+normally within an hour. All automatic modes respect `UPDATE_WINDOW` and
+`TZ`. Updates that need operator action wait for review. A one-time install
+does not change the mode. Changing modes never installs an older version.
 
-A Stable release in the installed series installs after three days by
-default (`UPDATE_COOLDOWN`). Releases that need upgrade steps start a
-new series and wait for an operator.
+Compose defaults to [Meldgrove Updater 0.3.1](https://github.com/meldgrove/updater/releases/tag/v0.3.1).
+On an existing Linux installation, check the backup and pin the running
+image before leaving a moving tag. Update the Compose files and any
+`UPDATER_VERSION` override. Unstable and main require a host that pins
+the verified image digest. If the host lacks that support, refresh the
+[host setup](https://github.com/meldgrove/updater#debian-and-similar-systems)
+on active installations. A saved Preview setting becomes Stable. Disable
+external hooks that track development tags.
 
 Set `UPDATE_WINDOW` (such as `05:30-07:00`, in the time zone `TZ`) outside
 all backup times and the daily upkeep: an update restarts `web` and
@@ -506,7 +505,7 @@ installation; `sh updater-setup.sh remove` switches it off.
 
 ### Protect the update service
 
-The updater’s API installs versions and selects Stable. With
+The updater’s API installs versions and sets the update mode. With
 `UPDATER_TOKEN` set in `.env`, `compose.yaml` gives the same token to the
 app and to the updater, and the updater takes only requests that carry it.
 Without it, everything works as before, but anything on the app's Compose

@@ -1,6 +1,9 @@
 import { Hono, type Context } from "hono";
-import { createUpdatesHandler } from "@meldgrove/ui/updates/server";
+import { messages as updateMessages } from "@meldgrove/ui/updates/core";
+import { confirmedUpdateChannel, createUpdatesHandler } from "@meldgrove/ui/updates/server";
 import { config } from "../config";
+import { audit } from "../core/audit";
+import { getDb } from "../db/client";
 import type { AppEnv } from "../http/env";
 import { requireSuperadmin } from "../http/middleware";
 import { logger } from "../logger";
@@ -46,9 +49,19 @@ router.post("/admin/updates/install", (c) => {
   return answer(c, updates.respond("install", c.req.raw));
 });
 
-router.post("/admin/updates/channel", (c) => {
-  requireSuperadmin(c);
-  return answer(c, updates.respond("channel", c.req.raw));
+router.post("/admin/updates/channel", async (c) => {
+  const actor = requireSuperadmin(c);
+  const response = await updates.respond("channel", c.req.raw);
+  const channel = await confirmedUpdateChannel(response);
+  if (channel) {
+    await audit(getDb(), actor, {
+      action: "update.channel",
+      entityType: "update",
+      entityId: channel,
+      summary: `Switched updates to ${updateMessages.en[channel]}`,
+    });
+  }
+  return answer(c, response);
 });
 
 export default router;

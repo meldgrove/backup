@@ -34,6 +34,12 @@ const schema = z
     PORT: withDefault(z.coerce.number().int().min(1).max(65535), 3000),
     HOST: withDefault(z.string(), "0.0.0.0"),
     /** The public URL of the app, e.g. https://backups.example.org */
+    HUB_ORIGIN: optional(
+      z.string().refine((value) => {
+        const url = URL.parse(value);
+        return url?.protocol === "https:" && value === url.origin;
+      }, "Use an exact HTTPS origin without a path"),
+    ),
     APP_URL: withDefault(z.url(), "http://localhost:3000"),
     APP_NAME: withDefault(z.string().min(1).max(100), "Backups"),
     DATABASE_URL: z.string().min(1),
@@ -89,11 +95,12 @@ const schema = z
     OIDC_GROUPS_CLAIM: withDefault(z.string().min(1).max(100), "groups"),
     /** Comma-separated groups (from OIDC_GROUPS_CLAIM) whose members are admins. */
     ADMIN_GROUPS: withDefault(z.string(), ""),
+    SUPERADMIN_GROUPS: withDefault(z.string(), ""),
     /** Sessions end this many hours after sign-in; using the app does not extend them. */
     SESSION_HOURS: withDefault(z.coerce.number().int().min(1).max(720), 12),
     /**
      * The bot token of a Slack app with the scope chat:write: alerts go to
-     * the Slack ID that admins save on the Notifications page. Off when unset.
+     * the Slack ID that superadmins save on the Notifications page. Off when unset.
      */
     SLACK_BOT_TOKEN: optional(z.string()),
     /** Days the audit log keeps entries; the worker deletes older ones. 0 keeps them all. */
@@ -105,7 +112,7 @@ const schema = z
     /** Version of a release image, set by the release workflow; unset in images built from source. */
     APP_VERSION: optional(z.string().max(100)),
     /**
-     * The Meldgrove Updater's API, for the update button of admins. Unlike
+     * The Meldgrove Updater's API, for the update button of superadmins. Unlike
      * other settings, an empty value is not unset: it switches the button off.
      * compose.yaml never passes it empty (`${UPDATER_URL:-…}`).
      */
@@ -154,6 +161,7 @@ const schema = z
 
 export type Config = z.infer<typeof schema> & {
   adminGroups: string[];
+  superadminGroups: string[];
 };
 
 let cached: Config | undefined;
@@ -168,12 +176,20 @@ export function config(): Config {
     throw new Error(`Invalid configuration:\n${problems}`);
   }
   const value = parsed.data;
+  const parseGroups = (groups: string) =>
+    groups
+      .split(",")
+      .map((group) => group.trim())
+      .filter(Boolean);
+  const adminGroups = parseGroups(value.ADMIN_GROUPS);
+  const superadminGroups = parseGroups(value.SUPERADMIN_GROUPS);
+  if (superadminGroups.some((group) => adminGroups.includes(group)))
+    throw new Error("Invalid configuration: SUPERADMIN_GROUPS must be separate from ADMIN_GROUPS.");
   cached = {
     ...value,
     APP_URL: value.APP_URL.replace(/\/+$/, ""),
-    adminGroups: value.ADMIN_GROUPS.split(",")
-      .map((group) => group.trim())
-      .filter(Boolean),
+    adminGroups,
+    superadminGroups,
   };
   return cached;
 }

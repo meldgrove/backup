@@ -11,7 +11,7 @@ describe("the target", () => {
   beforeEach(resetDatabase);
 
   it("needs the secret key once, finds no repository, then creates one", async () => {
-    const admin = await createUser();
+    const admin = await createUser({ isSuperadmin: true });
     const empty = await request("GET", "/api/v1/target", { userId: admin.id });
     expect(empty.body).toMatchObject({
       configured: false,
@@ -61,7 +61,7 @@ describe("the target", () => {
   });
 
   it("hands out the recovery kit, which opens the repository again after a reinstall", async () => {
-    const admin = await createUser();
+    const admin = await createUser({ isSuperadmin: true });
     await setUpTarget(admin);
     const app = async (name: string) =>
       (
@@ -124,7 +124,7 @@ describe("the target", () => {
       .repositoryUrl as string;
     const prefix = repositoryUrl.split(`/${TEST_S3.bucket}/`)[1]!;
     await resetDatabase();
-    const again = await createUser();
+    const again = await createUser({ isSuperadmin: true });
     await request("PUT", "/api/v1/target", {
       userId: again.id,
       body: {

@@ -6,6 +6,7 @@ export type UserPrincipal = {
   name: string;
   image: string | null;
   isAdmin: boolean;
+  isSuperadmin: boolean;
 };
 
 export type Principal = UserPrincipal;
@@ -13,7 +14,7 @@ export type Principal = UserPrincipal;
 const OPERATOR = Symbol("operator");
 
 /**
- * Whoever runs the operator command (`cli …`) on the server, with an admin's
+ * Whoever runs the operator command (`cli …`) on the server, with a superadmin's
  * rights over what the admin pages set. Only the command creates one
  * (src/cli): a request carries no symbol, so no route can stand for it.
  */

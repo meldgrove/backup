@@ -1,12 +1,12 @@
 import { createRoute, type AnyRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { appRoute, requireAdmin } from "@/routes/app";
+import { appRoute, requireSuperadmin } from "@/routes/app";
 import { AuditPage } from "./audit-page";
 
 const auditRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/admin/audit",
-  beforeLoad: requireAdmin(),
+  beforeLoad: requireSuperadmin(),
   validateSearch: z.object({
     page: z.coerce.number().int().min(1).max(100_000).optional().catch(undefined),
   }),

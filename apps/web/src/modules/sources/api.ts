@@ -3,6 +3,7 @@ import type {
   AgentToken,
   SnapshotList,
   Source,
+  SourceRead,
   SourceCreated,
   SourceInput,
   SourceList,
@@ -32,7 +33,7 @@ export const sourcesQuery = () =>
 export const sourceQuery = (id: string) =>
   queryOptions({
     queryKey: sourceKeys.detail(id),
-    queryFn: ({ signal }) => api.get<Source>(`/sources/${id}`, undefined, signal),
+    queryFn: ({ signal }) => api.get<SourceRead>(`/sources/${id}`, undefined, signal),
     refetchInterval: (query) => pollEvery(query.state.data ? isActive(query.state.data.status) : false),
   });
 

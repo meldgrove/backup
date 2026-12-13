@@ -28,7 +28,7 @@ import { Field, FieldLabel } from "@meldgrove/ui/field";
 import { SecretInput } from "@meldgrove/ui/secret-input";
 import { Spinner } from "@meldgrove/ui/spinner";
 import type { Retention, Schedule } from "@backups/shared/api/schedule";
-import type { Source, SourceKind } from "@backups/shared/api/sources";
+import type { SourceRead, SourceKind } from "@backups/shared/api/sources";
 import { isActive } from "@/components/status";
 import { useT } from "@/i18n";
 import { errorMessage } from "@/lib/api";
@@ -106,7 +106,7 @@ export function useRetentionText() {
 
 /** Starts a backup of a source, with a toast that leads to the run. */
 export function BackUpNowButton(props: {
-  source: Source;
+  source: SourceRead;
   size?: "sm" | "default";
   variant?: "default" | "outline";
   /** Name the source in the button's accessible name (in tables). */

@@ -37,9 +37,10 @@ describe("updates API", () => {
     updater.respond(() => ({ body: updaterStatus() }));
   });
 
-  it("is only for admins in the web app, and sends them the status with the token", async () => {
-    const admin = await createUser({ isAdmin: true });
+  it("is only for superadmins in the web app, and sends them the status with the token", async () => {
+    const admin = await createUser({ isSuperadmin: true });
     const person = await createUser({ isAdmin: false });
+    const normal = await createUser();
 
     const paths: [string, string, unknown?][] = [
       ["GET", "/api/v1/admin/updates"],
@@ -49,6 +50,7 @@ describe("updates API", () => {
     ];
     for (const [method, path, body] of paths) {
       expect((await request(method, path, { body })).status).toBe(401);
+      expect((await request(method, path, { userId: normal.id, body })).status).toBe(403);
       expect((await request(method, path, { userId: person.id, body })).status).toBe(401);
     }
     expect(updater.calls).toEqual([]);
@@ -69,7 +71,7 @@ describe("updates API", () => {
   });
 
   it("sends an installation with its version, and checks the version first", async () => {
-    const admin = await createUser({ isAdmin: true });
+    const admin = await createUser({ isSuperadmin: true });
     updater.respond(() => ({ status: 202, body: updaterStatus() }));
 
     const install = await request("POST", "/api/v1/admin/updates/install", {
@@ -89,7 +91,7 @@ describe("updates API", () => {
   });
 
   it("protects changes against other sites", async () => {
-    const admin = await createUser({ isAdmin: true });
+    const admin = await createUser({ isSuperadmin: true });
     const response = await request("POST", "/api/v1/admin/updates/install", {
       userId: admin.id,
       body: { version: "0.2.1" },
@@ -100,7 +102,7 @@ describe("updates API", () => {
   });
 
   it("sends no token without UPDATER_TOKEN, and names it when the updater wants one", async () => {
-    const admin = await createUser({ isAdmin: true });
+    const admin = await createUser({ isSuperadmin: true });
     useUpdater({ UPDATER_URL: updater.url, UPDATER_TOKEN: "" });
 
     const response = await request("POST", "/api/v1/admin/updates/check", { userId: admin.id, body: {} });

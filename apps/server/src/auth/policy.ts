@@ -5,10 +5,16 @@ import type { DbOrTx } from "../db/client";
 import { staffRevisions, type StaffPolicy } from "../db/schema";
 
 export function directoryFingerprint() {
-  const { OIDC_GROUPS_CLAIM, adminGroups } = config();
-  return adminGroups.length
+  const { OIDC_GROUPS_CLAIM, adminGroups, superadminGroups } = config();
+  return adminGroups.length || superadminGroups.length
     ? createHash("sha256")
-        .update(JSON.stringify([OIDC_GROUPS_CLAIM, adminGroups]))
+        .update(
+          JSON.stringify([
+            OIDC_GROUPS_CLAIM,
+            adminGroups,
+            ...(superadminGroups.length ? [superadminGroups] : []),
+          ]),
+        )
         .digest("hex")
     : null;
 }

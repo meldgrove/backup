@@ -111,7 +111,7 @@ function printRows(rows: SettingRow[], io: CliIo, asJson: boolean) {
 
 /**
  * `cli settings …`: list, show, apply, remove and test the settings of the
- * admin pages, as an operator with an admin's rights. Returns the exit code.
+ * admin pages, as an operator with a superadmin's rights. Returns the exit code.
  */
 export async function settingsCommand(args: string[], io: CliIo, settings: Setting[]): Promise<number> {
   const names = settings.map((setting) => setting.name).join(", ");

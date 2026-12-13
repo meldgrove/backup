@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { runSchema } from "./runs";
-import { sourceSchema } from "./sources";
+import { sourceReadSchema } from "./sources";
 import { targetSchema } from "./target";
 
 /**
@@ -15,8 +15,8 @@ export const attentionSchema = z.object({
 export type Attention = z.infer<typeof attentionSchema>;
 
 export const dashboardSchema = z.object({
-  sources: z.array(sourceSchema),
-  target: targetSchema,
+  sources: z.array(sourceReadSchema),
+  target: targetSchema.nullable(),
   /** The newest upkeep run and the newest backup of this app's own database. */
   maintenance: runSchema.nullable(),
   selfBackup: runSchema.nullable(),

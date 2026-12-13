@@ -1,3 +1,4 @@
+import { useApplications } from "@/hooks/use-switcher";
 import { useEffect } from "react";
 import { Link, Outlet, useRouter, useRouterState } from "@tanstack/react-router";
 import { DatabaseBackup } from "lucide-react";
@@ -19,6 +20,7 @@ import { AdminUpdates } from "@/modules/updates/updates";
 const messages = defineMessages({
   en: {
     admin: "Admin",
+    superadmin: "Superadmin",
   },
 });
 
@@ -34,6 +36,7 @@ const AppLink: FrameLink = ({ href, ...props }) => (
 /** The signed-in application frame: @meldgrove/ui's AppFrame with the navigation of Backups. */
 export function AppLayout() {
   const me = useMe();
+  const applications = useApplications();
   const m = useT(messages);
   const t = useT(navMessages);
   const tCommon = useT(common);
@@ -48,10 +51,12 @@ export function AppLayout() {
     document.title = appName;
   }, [appName]);
 
-  const nav: NavGroup[] = NAVIGATION.map((group) => ({
-    label: t(group.key),
-    items: group.items.map((item) => ({ label: t(item.key), href: item.to, shortcut: item.shortcut })),
-  }));
+  const nav: NavGroup[] = NAVIGATION.filter((group) => group.key !== "settings" || me.isSuperadmin).map(
+    (group) => ({
+      label: t(group.key),
+      items: group.items.map((item) => ({ label: t(item.key), href: item.to, shortcut: item.shortcut })),
+    }),
+  );
   const breadcrumbs = breadcrumbsFor(pathname, {
     items: nav.flatMap((group) => group.items),
     labels: {
@@ -74,6 +79,7 @@ export function AppLayout() {
     <AdminUpdates appName={appName}>
       {/* No `search`: the API has no text search, so the search offers the pages. */}
       <AppFrame
+        applications={applications}
         app={{ name: appName, icon: <DatabaseBackup /> }}
         nav={nav}
         pathname={pathname}
@@ -82,7 +88,7 @@ export function AppLayout() {
         user={{
           name: me.name || me.email,
           email: me.email,
-          detail: me.isAdmin ? m("admin") : undefined,
+          detail: me.isSuperadmin ? m("superadmin") : m("admin"),
           image: me.image,
         }}
         theme={theme}
@@ -90,7 +96,7 @@ export function AppLayout() {
         settingsHref={PREFERENCES_PATH}
         onSignOut={() => void signOut()}
         breadcrumbs={breadcrumbs}
-        headerEnd={me.isAdmin ? <UpdateButton /> : null}
+        headerEnd={me.isSuperadmin ? <UpdateButton /> : null}
       >
         <Outlet />
       </AppFrame>

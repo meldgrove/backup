@@ -6,7 +6,7 @@ import { isOperator, type Actor } from "../auth/principal";
 /**
  * Records who changed or downloaded what: an admin in the web app, or the
  * operator command, which shows as the actor `operator` with its command
- * after the summary. `summary` is shown to admins; never put secrets in it.
+ * after the summary. `summary` is shown to superadmins; never put secrets in it.
  */
 export async function audit(
   db: DbOrTx,

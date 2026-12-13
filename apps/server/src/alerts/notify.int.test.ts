@@ -68,7 +68,7 @@ describe("alerts", () => {
     resetConfigForTests();
     let slackAnswer: { ok: boolean; error?: string } = { ok: true };
     const posted = fakeSlack(() => slackAnswer);
-    const admin = await createUser();
+    const admin = await createUser({ isSuperadmin: true });
     const off = { email: { ...email, enabled: false }, heartbeatUrl: "", notifyRecovery: true };
     const testSlack = async () =>
       (await request("POST", "/api/v1/notifications/test-slack", { userId: admin.id, body: {} })).body;
@@ -162,7 +162,7 @@ describe("alerts", () => {
   });
 
   it("emails once when a backup fails, and when it works again", async () => {
-    const admin = await createUser();
+    const admin = await createUser({ isSuperadmin: true });
     const saved = await request("PUT", "/api/v1/notifications", {
       userId: admin.id,
       body: { email: { ...email, password: "smtp-pass" }, heartbeatUrl: "", notifyRecovery: true },
@@ -234,7 +234,7 @@ describe("alerts", () => {
   });
 
   it("shows the mail server's answer to a failed test, without the login", async () => {
-    const admin = await createUser();
+    const admin = await createUser({ isSuperadmin: true });
     const login = { username: "backups@example.org", password: "wrong-smtp-pass" };
     const server = createTcpServer((socket) => {
       socket.on("error", () => undefined);
@@ -269,7 +269,7 @@ describe("alerts", () => {
   });
 
   it("alerts on an overdue source while a backup of it waits in the queue", async () => {
-    const admin = await createUser();
+    const admin = await createUser({ isSuperadmin: true });
     const hits: string[] = [];
     const server = createServer((req, res) => {
       hits.push(req.url ?? "");
@@ -310,7 +310,7 @@ describe("alerts", () => {
   });
 
   it("calls the heartbeat only while all is well", async () => {
-    const admin = await createUser();
+    const admin = await createUser({ isSuperadmin: true });
     const hits: string[] = [];
     const server = createServer((req, res) => {
       hits.push(req.url ?? "");
@@ -342,7 +342,7 @@ describe("alerts", () => {
   });
 
   it("encrypts the heartbeat URL of 0.1.4 once, keeps it when it is left out, and drops it on null", async () => {
-    const admin = await createUser();
+    const admin = await createUser({ isSuperadmin: true });
     const hits: string[] = [];
     const server = createServer((req, res) => {
       hits.push(req.url ?? "");

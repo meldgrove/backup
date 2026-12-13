@@ -1,6 +1,6 @@
 /*
  * The operator command, `cli` in the image (docs/deployment.md, "Settings
- * from the command line"): `cli settings …` sets what admins set on the
+ * from the command line"): `cli settings …` sets what superadmins set on the
  * Target, Sources and Notifications pages, with the same functions. Stdout
  * carries only the command's output; logs go to stderr. It starts no web
  * server and no worker, closes the database pool and exits. It loads

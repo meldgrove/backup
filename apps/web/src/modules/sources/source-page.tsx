@@ -20,7 +20,13 @@ import { RadioGroup, RadioGroupItem } from "@meldgrove/ui/radio-group";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@meldgrove/ui/table";
-import { SOURCE_KIND_LABELS, type Skip, type Source, type SourceTest } from "@backups/shared/api/sources";
+import {
+  SOURCE_KIND_LABELS,
+  type Skip,
+  type Source,
+  type SourceRead,
+  type SourceTest,
+} from "@backups/shared/api/sources";
 import { Detail, Details } from "@/components/detail";
 import { Page, PageHeader } from "@meldgrove/ui/page";
 import { SourceStatusBadge } from "@/components/status";
@@ -185,7 +191,7 @@ function SkipDetail({ skip }: { skip: Partial<Skip> }) {
 /** Repositories the overview names; the edit page has all of them. */
 const SHOWN_REPOSITORIES = 10;
 
-function OverviewCard({ source }: { source: Source }) {
+function OverviewCard({ source }: { source: SourceRead }) {
   const t = useT(messages);
   const format = useFormatter();
   const scheduleText = useScheduleText();
@@ -210,7 +216,7 @@ function OverviewCard({ source }: { source: Source }) {
           <Detail label={t("lastSuccess")}>
             <When value={source.lastSuccessAt} empty={t("none")} />
           </Detail>
-          {source.kind === "s3_bucket" ? (
+          {source.config && source.kind === "s3_bucket" ? (
             <>
               <Detail label={t("bucket")}>
                 <code className="font-mono text-xs break-all">
@@ -224,11 +230,11 @@ function OverviewCard({ source }: { source: Source }) {
               </Detail>
             </>
           ) : null}
-          {source.kind === "github" && source.config.organization !== null ? (
+          {source.config && source.kind === "github" && source.config.organization !== null ? (
             <Detail label={t("repositories")}>
               {t("repositoriesOfOrganization", { organization: source.config.organization })}
             </Detail>
-          ) : source.kind === "github" ? (
+          ) : source.config && source.kind === "github" ? (
             <Detail label={t("repositories")}>
               <ul className="grid gap-0.5">
                 {source.config.repositories.slice(0, SHOWN_REPOSITORIES).map((repository) => (
@@ -246,7 +252,8 @@ function OverviewCard({ source }: { source: Source }) {
               </ul>
             </Detail>
           ) : null}
-          {source.kind === "google_drive" || source.kind === "s3_bucket" || source.kind === "notion" ? (
+          {source.config &&
+          (source.kind === "google_drive" || source.kind === "s3_bucket" || source.kind === "notion") ? (
             <SkipDetail skip={source.config.skip} />
           ) : null}
           <Detail label={t("lastSnapshot")}>
@@ -345,7 +352,7 @@ function AgentCard({
   );
 }
 
-function SnapshotsCard({ source }: { source: Source }) {
+function SnapshotsCard({ source }: { source: SourceRead }) {
   const t = useT(messages);
   const format = useFormatter();
   const snapshots = useQuery(snapshotsQuery(source.id));
@@ -458,7 +465,7 @@ function RecentRunsCard({ sourceId, lastRun }: { sourceId: string; lastRun: stri
   );
 }
 
-function SourceView({ source }: { source: Source }) {
+function SourceView({ source }: { source: SourceRead }) {
   const t = useT(messages);
   const test = useTestSource();
   const update = useUpdateSource();
@@ -474,6 +481,7 @@ function SourceView({ source }: { source: Source }) {
       onError: (error) => toast.error(errorMessage(error)),
     });
   const toggle = () =>
+    source.config &&
     update.mutate(
       { id: source.id, input: sourceToInput(source, { enabled: !source.enabled }) },
       {
@@ -503,52 +511,62 @@ function SourceView({ source }: { source: Source }) {
         actions={
           <>
             <BackUpNowButton source={source} />
-            <Button type="button" variant="outline" disabled={test.isPending} onClick={runTest}>
-              {test.isPending ? <Spinner /> : <Plug />}
-              {t("test")}
-            </Button>
-            <Button asChild variant="outline">
-              <Link to="/sources/$id/edit" params={{ id: source.id }}>
-                <Pencil />
-                {t("edit")}
-              </Link>
-            </Button>
-            <Button type="button" variant="outline" disabled={update.isPending} onClick={toggle}>
-              {update.isPending ? <Spinner /> : source.enabled ? <Pause /> : <Play />}
-              {source.enabled ? t("pause") : t("resume")}
-            </Button>
-            {source.kind === "app" ? (
-              <Button type="button" variant="outline" onClick={() => setConfirmToken(true)}>
-                <KeyRound />
-                {t("newToken")}
-              </Button>
+            {source.config ? (
+              <>
+                <Button type="button" variant="outline" disabled={test.isPending} onClick={runTest}>
+                  {test.isPending ? <Spinner /> : <Plug />}
+                  {t("test")}
+                </Button>
+                <Button asChild variant="outline">
+                  <Link to="/sources/$id/edit" params={{ id: source.id }}>
+                    <Pencil />
+                    {t("edit")}
+                  </Link>
+                </Button>
+                <Button type="button" variant="outline" disabled={update.isPending} onClick={toggle}>
+                  {update.isPending ? <Spinner /> : source.enabled ? <Pause /> : <Play />}
+                  {source.enabled ? t("pause") : t("resume")}
+                </Button>
+                {source.kind === "app" ? (
+                  <Button type="button" variant="outline" onClick={() => setConfirmToken(true)}>
+                    <KeyRound />
+                    {t("newToken")}
+                  </Button>
+                ) : null}
+                <Button type="button" variant="outline" onClick={() => setDeleting(true)}>
+                  <Trash2 />
+                  {t("delete")}
+                </Button>
+              </>
             ) : null}
-            <Button type="button" variant="outline" onClick={() => setDeleting(true)}>
-              <Trash2 />
-              {t("delete")}
-            </Button>
           </>
         }
       />
       {testResult ? <TestResult result={testResult} onDismiss={() => setTestResult(null)} /> : null}
       <OverviewCard source={source} />
-      {source.kind === "app" ? <AgentCard source={source} onNewToken={() => setConfirmToken(true)} /> : null}
+      {source.config && source.kind === "app" ? (
+        <AgentCard source={source} onNewToken={() => setConfirmToken(true)} />
+      ) : null}
       <SnapshotsCard source={source} />
       <RecentRunsCard
         sourceId={source.id}
         lastRun={source.lastRun ? `${source.lastRun.id}:${source.lastRun.status}` : null}
       />
-      <DeleteDialog source={source} open={deleting} onOpenChange={setDeleting} />
-      <ConfirmDialog
-        open={confirmToken}
-        onOpenChange={setConfirmToken}
-        title={t("newTokenTitle")}
-        description={t("newTokenText")}
-        confirmLabel={t("newTokenConfirm")}
-        destructive
-        onConfirm={createToken}
-      />
-      <AgentTokenDialog token={token} onDone={() => setToken(null)} />
+      {source.config ? (
+        <>
+          <DeleteDialog source={source} open={deleting} onOpenChange={setDeleting} />
+          <ConfirmDialog
+            open={confirmToken}
+            onOpenChange={setConfirmToken}
+            title={t("newTokenTitle")}
+            description={t("newTokenText")}
+            confirmLabel={t("newTokenConfirm")}
+            destructive
+            onConfirm={createToken}
+          />
+          <AgentTokenDialog token={token} onDone={() => setToken(null)} />
+        </>
+      ) : null}
     </Page>
   );
 }

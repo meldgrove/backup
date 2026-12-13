@@ -18,6 +18,7 @@ export async function resolveSession(db: Db, headers: Headers): Promise<UserPrin
       name: users.name,
       image: users.image,
       isAdmin: users.isAdmin,
+      isSuperadmin: users.isSuperadmin,
     })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))

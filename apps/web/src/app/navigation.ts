@@ -23,7 +23,7 @@ export type NavItem = { key: NavKey; to: string; shortcut?: string };
 export type NavGroup = { key: NavKey; items: NavItem[] };
 
 /**
- * The sidebar, as text. Only admins sign in, so everyone sees all of it.
+ * The sidebar, as text. The app frame shows settings only to superadmins.
  * The main action ("Add source") sits in the header of the sources page.
  */
 export const NAVIGATION: NavGroup[] = [

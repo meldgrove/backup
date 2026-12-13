@@ -144,12 +144,14 @@ function SystemCard({ dashboard }: { dashboard: Dashboard }) {
         <CardTitle>
           <h2>{t("system")}</h2>
         </CardTitle>
-        <CardDescription>
-          {t("systemDescription", {
-            time: dashboard.target.maintenanceTime,
-            zone: dashboard.target.timezone,
-          })}
-        </CardDescription>
+        {dashboard.target ? (
+          <CardDescription>
+            {t("systemDescription", {
+              time: dashboard.target.maintenanceTime,
+              zone: dashboard.target.timezone,
+            })}
+          </CardDescription>
+        ) : null}
       </CardHeader>
       <CardContent>
         <Details className="sm:grid-cols-1 lg:grid-cols-1">
@@ -183,14 +185,20 @@ function DashboardView({ dashboard }: { dashboard: Dashboard }) {
             <CardTitle>
               <h2>{t("emptyTitle")}</h2>
             </CardTitle>
-            <CardDescription>{t("emptyText")}</CardDescription>
-            <CardAction>
-              <AddSourceButton />
-            </CardAction>
+            {dashboard.target ? (
+              <>
+                <CardDescription>{t("emptyText")}</CardDescription>
+                <CardAction>
+                  <AddSourceButton />
+                </CardAction>
+              </>
+            ) : null}
           </CardHeader>
-          <CardContent>
-            <KindChoices />
-          </CardContent>
+          {dashboard.target ? (
+            <CardContent>
+              <KindChoices />
+            </CardContent>
+          ) : null}
         </Card>
       ) : (
         <Card className="gap-0 pb-0">
@@ -202,8 +210,8 @@ function DashboardView({ dashboard }: { dashboard: Dashboard }) {
           <SourcesTable sources={dashboard.sources} />
         </Card>
       )}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <TargetCard target={dashboard.target} />
+      <div className={dashboard.target ? "grid gap-6 lg:grid-cols-2" : undefined}>
+        {dashboard.target ? <TargetCard target={dashboard.target} /> : null}
         <SystemCard dashboard={dashboard} />
       </div>
       <Card>
@@ -238,7 +246,7 @@ export function DashboardPage() {
       <PageHeader
         title={t("title")}
         description={t("description")}
-        actions={dashboard.data?.sources.length ? <AddSourceButton /> : null}
+        actions={dashboard.data?.target && dashboard.data.sources.length ? <AddSourceButton /> : null}
       />
       {dashboard.isLoading ? (
         <LoadingState />

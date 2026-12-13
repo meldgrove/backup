@@ -42,6 +42,12 @@ describe("config", () => {
     expect(settings.adminGroups).toEqual(["/it", "/backup-admins"]);
   });
 
+  it("requires a separate superadmin group", () => {
+    expect(configWith({ ADMIN_GROUPS: "/staff, /admins", SUPERADMIN_GROUPS: "/admins" })).toThrow(
+      /SUPERADMIN_GROUPS/,
+    );
+  });
+
   it("checks the time zone", () => {
     expect(configWith({ TZ: "Europe/Berlin" })().TZ).toBe("Europe/Berlin");
     expect(configWith({ TZ: "Mars/Olympus" })).toThrow(/Not a time zone/);

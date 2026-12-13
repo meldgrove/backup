@@ -11,7 +11,7 @@ import {
 import { getDb } from "../db/client";
 import type { AppEnv } from "../http/env";
 import { notFound } from "../http/errors";
-import { idParam, jsonBody, queryOf, requireAdmin } from "../http/middleware";
+import { idParam, jsonBody, queryOf, requireAdmin, requireSuperadmin } from "../http/middleware";
 import { audit } from "../core/audit";
 import { logger } from "../logger";
 import { runView } from "../runs/service";
@@ -27,20 +27,22 @@ import {
   rotateAgentToken,
   sourceView,
   sourceViews,
+  visibleSource,
   updateSource,
 } from "../sources/service";
 
 const router = new Hono<AppEnv>();
 
 router.get("/sources", async (c) => {
-  requireAdmin(c);
+  const actor = requireAdmin(c);
   const db = getDb();
-  const body: SourceList = { items: await sourceViews(db, await listSourceRows(db)) };
+  const items = await sourceViews(db, await listSourceRows(db));
+  const body: SourceList = { items: items.map((source) => visibleSource(source, actor.isSuperadmin)) };
   return c.json(body);
 });
 
 router.post("/sources", async (c) => {
-  const actor = requireAdmin(c);
+  const actor = requireSuperadmin(c);
   const input = await jsonBody(c, sourceInputSchema);
   const db = getDb();
   const { row, token } = await createSource(db, input, actor);
@@ -49,12 +51,12 @@ router.post("/sources", async (c) => {
 });
 
 router.get("/sources/:id", async (c) => {
-  requireAdmin(c);
-  return c.json(await sourceView(getDb(), idParam(c)));
+  const actor = requireAdmin(c);
+  return c.json(visibleSource(await sourceView(getDb(), idParam(c)), actor.isSuperadmin));
 });
 
 router.put("/sources/:id", async (c) => {
-  const actor = requireAdmin(c);
+  const actor = requireSuperadmin(c);
   const id = idParam(c);
   const input = await jsonBody(c, sourceInputSchema);
   const db = getDb();
@@ -63,7 +65,7 @@ router.put("/sources/:id", async (c) => {
 });
 
 router.delete("/sources/:id", async (c) => {
-  const actor = requireAdmin(c);
+  const actor = requireSuperadmin(c);
   const id = idParam(c);
   const { snapshots } = queryOf(c, sourceDeleteQuerySchema);
   await deleteSource(getDb(), id, snapshots, actor);
@@ -77,12 +79,12 @@ router.post("/sources/:id/run", async (c) => {
 });
 
 router.post("/sources/:id/test", async (c) => {
-  requireAdmin(c);
+  requireSuperadmin(c);
   return c.json(await testSource(getDb(), idParam(c)));
 });
 
 router.post("/sources/:id/token", async (c) => {
-  const actor = requireAdmin(c);
+  const actor = requireSuperadmin(c);
   return c.json({ token: await rotateAgentToken(getDb(), idParam(c), actor) });
 });
 

@@ -8,15 +8,24 @@ import { createAppRouter } from "@/router";
 import { appSource, IDS, run } from "@/test-fixtures";
 import { stubApi } from "@/test-utils";
 
-const ME: Me = { id: IDS.run, email: "ada@example.org", name: "Ada Admin", image: null, isAdmin: true };
+const ME: Me = {
+  id: IDS.run,
+  email: "ada@example.org",
+  name: "Ada Admin",
+  image: null,
+  isAdmin: true,
+  isSuperadmin: true,
+};
 
 afterEach(() => vi.unstubAllGlobals());
 
-function renderAt(path: string) {
+function renderAt(path: string, superadmin = true) {
   stubApi({
-    "GET /me": { body: ME },
+    "GET /me": { body: { ...ME, isSuperadmin: superadmin } },
     "GET /auth-config": { body: { appName: "Backups", providerName: "Keycloak" } },
-    [`GET /sources/${IDS.app}`]: { body: appSource() },
+    [`GET /sources/${IDS.app}`]: {
+      body: superadmin ? appSource() : { ...appSource(), config: null, agent: null },
+    },
     [`GET /sources/${IDS.app}/snapshots`]: { body: { items: [] } },
     "GET /runs": { body: { items: [run()], total: 1 } },
     [`GET /runs/${IDS.run}`]: { body: { ...run(), log: [] } },
@@ -32,6 +41,19 @@ function renderAt(path: string) {
 }
 
 describe("app frame", () => {
+  it("shows regular admins backup actions without settings or edit links", async () => {
+    renderAt(`/sources/${IDS.app}`, false);
+    expect(await screen.findByRole("heading", { level: 1, name: "Handbook" })).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    expect(
+      within(nav)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Dashboard", "Sources", "Runs"]);
+    expect(screen.queryByRole("link", { name: /Edit/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Back up now/ })).toBeInTheDocument();
+  });
+
   it("shows the navigation as text and where the page sits", async () => {
     renderAt(`/sources/${IDS.app}`);
     expect(await screen.findByRole("heading", { level: 1, name: "Handbook" })).toBeInTheDocument();

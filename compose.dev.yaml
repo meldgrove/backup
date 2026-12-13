@@ -4,6 +4,7 @@
 # Keycloak: http://localhost:8114 (admin / admin), realm "backups", test
 # users with the password "backups-dev":
 #   ada@example.org    unassigned
+#   lin@example.org    group /backup-superadmins, mapped by dev/staff.json
 #   grace@example.org  group /backup-admins, mapped by dev/staff.json
 #   rita@example.org   no admin: refused at sign-in
 # S3 (RustFS): endpoint http://localhost:9114, console http://localhost:9115

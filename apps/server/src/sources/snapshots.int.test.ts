@@ -45,7 +45,7 @@ describe("a repository taken over from an earlier installation", () => {
   beforeEach(resetDatabase);
 
   it("treats a source's snapshots under another host name as one series with its new ones", async () => {
-    const admin = await createUser();
+    const admin = await createUser({ isSuperadmin: true });
     await setUpTarget(admin);
     const repository = await openRepository(getDb());
     const created = await request("POST", "/api/v1/sources", {

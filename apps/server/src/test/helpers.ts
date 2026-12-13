@@ -16,7 +16,9 @@ export async function resetDatabase() {
 }
 
 /** A person who signed in; an admin unless told otherwise. */
-export async function createUser(options: { email?: string; name?: string; isAdmin?: boolean } = {}) {
+export async function createUser(
+  options: { email?: string; name?: string; isAdmin?: boolean; isSuperadmin?: boolean } = {},
+) {
   const email = options.email ?? `person-${Math.random().toString(36).slice(2, 8)}@example.org`;
   const isAdmin = options.isAdmin ?? true;
   const [user] = await getDb()
@@ -25,6 +27,7 @@ export async function createUser(options: { email?: string; name?: string; isAdm
       email,
       name: options.name ?? email.split("@")[0]!,
       isAdmin,
+      isSuperadmin: isAdmin && (options.isSuperadmin ?? false),
       adminSource: isAdmin ? "local" : null,
     })
     .returning();
@@ -140,6 +143,7 @@ export async function setUpTarget(admin: { id: string; email: string }) {
     name: "",
     image: null,
     isAdmin: true,
+    isSuperadmin: true,
   };
   const prefix = `test/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   await saveTarget(

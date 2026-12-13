@@ -656,7 +656,7 @@ describe("cli usage", () => {
 
 describe("the admin pages and the command", () => {
   it("run the same code: the page saves as the signed-in admin", async () => {
-    const admin = await createUser({ email: "ada@example.org" });
+    const admin = await createUser({ email: "ada@example.org", isSuperadmin: true });
     const saved = await request("PUT", "/api/v1/notifications", {
       userId: admin.id,
       body: {

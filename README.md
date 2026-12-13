@@ -74,7 +74,8 @@ backup agent is a Go program with an image of its own.
 
 Follow the [development setup](CONTRIBUTING.md#development-setup) to
 start the services, migrate the database and review the staff mapping.
-Sign in as `grace@example.org` after applying the reviewed mapping.
+After applying the reviewed mapping, sign in as `grace@example.org` (admin)
+or `lin@example.org` (superadmin).
 Set the target under
 **Settings → Target** with the values in `.env.example`, create the
 repository, then add a source.

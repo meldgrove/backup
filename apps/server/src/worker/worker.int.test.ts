@@ -41,7 +41,7 @@ describe("the worker", () => {
   beforeEach(resetDatabase);
 
   it("plans a backup when its time comes, once", async () => {
-    const admin = await createUser();
+    const admin = await createUser({ isSuperadmin: true });
     const created = await request("POST", "/api/v1/sources", {
       userId: admin.id,
       body: {
@@ -72,7 +72,7 @@ describe("the worker", () => {
   });
 
   it("backs up its own database, then runs the upkeep", async () => {
-    const admin = await createUser();
+    const admin = await createUser({ isSuperadmin: true });
     await setUpTarget(admin);
     const started = await request("POST", "/api/v1/maintenance/run", { userId: admin.id, body: {} });
     expect(started.status).toBe(202);
@@ -107,7 +107,7 @@ describe("the worker", () => {
   });
 
   it("removes a stale lock before a run, so the upkeep does not wait for it", async () => {
-    const admin = await createUser();
+    const admin = await createUser({ isSuperadmin: true });
     await setUpTarget(admin);
     const repository = await openRepository(getDb());
     // A backup's lock that no restic holds any more; prune needs the repository to
@@ -193,7 +193,7 @@ describe("the worker", () => {
   });
 
   it("stops the run when the worker stops, and queues it again each time, whatever its trigger", async () => {
-    const admin = await createUser();
+    const admin = await createUser({ isSuperadmin: true });
     await setUpTarget(admin);
     // A pg_dump that takes long: the worker stops while restic reads it. Like a real
     // pg_dump, it writes all the time, so it ends once restic stopped reading.

@@ -20,6 +20,7 @@ export async function resolveSession(db: Db, headers: Headers): Promise<UserPrin
     name: user.name,
     image: null,
     isAdmin: user.isAdmin,
+    isSuperadmin: user.isSuperadmin,
   };
 }
 

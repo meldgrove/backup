@@ -2,11 +2,11 @@ import { Hono, type Context } from "hono";
 import { createUpdatesHandler } from "@meldgrove/ui/updates/server";
 import { config } from "../config";
 import type { AppEnv } from "../http/env";
-import { requireAdmin } from "../http/middleware";
+import { requireSuperadmin } from "../http/middleware";
 import { logger } from "../logger";
 
 /**
- * Updates of the app, for admins in the web app (never agents or service
+ * Updates of the app, for superadmins in the web app (never agents or service
  * tokens): the status, a check, an installation and the channel, through
  * the Meldgrove Updater (docs/deployment.md, Automatic updates). The shared
  * handler asks the updater with UPDATER_TOKEN and answers as the update
@@ -32,22 +32,22 @@ const updates = createUpdatesHandler(() => ({
 }));
 
 router.get("/admin/updates", (c) => {
-  requireAdmin(c);
+  requireSuperadmin(c);
   return answer(c, updates.respond("status"));
 });
 
 router.post("/admin/updates/check", (c) => {
-  requireAdmin(c);
+  requireSuperadmin(c);
   return answer(c, updates.respond("check"));
 });
 
 router.post("/admin/updates/install", (c) => {
-  requireAdmin(c);
+  requireSuperadmin(c);
   return answer(c, updates.respond("install", c.req.raw));
 });
 
 router.post("/admin/updates/channel", (c) => {
-  requireAdmin(c);
+  requireSuperadmin(c);
   return answer(c, updates.respond("channel", c.req.raw));
 });
 

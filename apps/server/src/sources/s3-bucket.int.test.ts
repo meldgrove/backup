@@ -33,7 +33,7 @@ describe("the S3 bucket source, with rclone, restic and S3", () => {
   beforeEach(resetDatabase);
 
   it("counts the objects in the folder, saves them as a snapshot, downloads only changes, and fails without saving when the key stops working", async () => {
-    const admin = await createUser();
+    const admin = await createUser({ isSuperadmin: true });
     await setUpTarget(admin);
     const created = await s3.fetch(`${TEST_S3.endpoint}/${BUCKET}`, { method: "PUT" });
     expect([200, 409]).toContain(created.status);
@@ -116,7 +116,7 @@ describe("the S3 bucket source, with rclone, restic and S3", () => {
   });
 
   it("skips what its settings say: Test counts it apart, and the backup leaves it out", async () => {
-    const admin = await createUser();
+    const admin = await createUser({ isSuperadmin: true });
     await setUpTarget(admin);
     const created = await s3.fetch(`${TEST_S3.endpoint}/${BUCKET}`, { method: "PUT" });
     expect([200, 409]).toContain(created.status);

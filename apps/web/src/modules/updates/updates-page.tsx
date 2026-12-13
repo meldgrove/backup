@@ -1,13 +1,14 @@
+import { SwitcherSettings } from "@/components/switching";
 import { Card, CardContent } from "@meldgrove/ui/card";
 import { UpdatesSettings, useUpdatesController } from "@meldgrove/ui/updates";
 import { Page, PageHeader } from "@meldgrove/ui/page";
-import { useIsAdmin } from "@/hooks/use-me";
+import { useIsSuperadmin } from "@/hooks/use-me";
 
-/** Admins: the installed version, the update channel and automatic installs. */
+/** Superadmins: the installed version, the update channel and automatic installs. */
 export function UpdatesPage() {
-  // The update status exists for admins only (AdminUpdates); the route checks the role on load,
+  // The update status exists for superadmins only (AdminUpdates); the route checks the role on load,
   // this covers a role that changes while the page is open.
-  return useIsAdmin() ? <UpdatesContent /> : null;
+  return useIsSuperadmin() ? <UpdatesContent /> : null;
 }
 
 function UpdatesContent() {
@@ -23,6 +24,7 @@ function UpdatesContent() {
           <UpdatesSettings />
         </CardContent>
       </Card>
+      <SwitcherSettings />
     </Page>
   );
 }

@@ -8,6 +8,7 @@ import type {
   PersonioConfig,
   S3BucketConfig,
   Source,
+  SourceRead,
   SourceKind,
 } from "@backups/shared/api/sources";
 import type { RunStatus } from "@backups/shared/api/runs";
@@ -24,6 +25,11 @@ import { nextRunAfter, sourceProblem, sourceStatus } from "./schedule";
 import { skipOf } from "./skip";
 
 export type SourceRow = typeof sources.$inferSelect;
+
+/** Lists, details and the dashboard must all apply the same disclosure rule. */
+export function visibleSource(source: Source, superadmin: boolean): SourceRead {
+  return superadmin ? source : { ...source, config: null, agent: null };
+}
 
 /** A service account key as Google issues it (JSON). */
 export type ServiceAccountKey = {

@@ -37,7 +37,7 @@ x-app-environment: &app-environment
   TZ: ${TZ:-UTC}
   # The reverse proxy in front of the app sets X-Forwarded-For.
   TRUST_PROXY: ${TRUST_PROXY:-true}
-  # The update button of admins asks the updater service below, with this
+  # The update button of superadmins asks the updater service below, with this
   # token (openssl rand -hex 32), which the updater then requires.
   UPDATER_URL: ${UPDATER_URL:-http://updater:8080}
   UPDATER_TOKEN: ${UPDATER_TOKEN:-}
@@ -109,7 +109,7 @@ services:
       retries: 3
       start_period: 30s
 
-  # Automatic updates and the update button of admins (docs/deployment.md).
+  # Automatic updates and the update button of superadmins (docs/deployment.md).
   # It installs nothing until the server runs `updater host-setup`: then
   # for each Stable installation the
   # server writes the version into BACKUPS_VERSION, pulls it, runs

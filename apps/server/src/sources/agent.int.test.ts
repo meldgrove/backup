@@ -81,7 +81,7 @@ describe("the agent protocol, with restic and S3", () => {
   });
 
   it("accepts an existing legacy token only by its full hash and still issues the current format", async () => {
-    const source = await appSource((await createUser()).id);
+    const source = await appSource((await createUser({ isSuperadmin: true })).id);
     expect(source.token).toMatch(/^mgb_[A-Za-z0-9_-]{43}$/);
     const legacy = source.token.replace(/^mgb_/, "bkp_");
     const pollWith = async (token: string) =>
@@ -103,7 +103,7 @@ describe("the agent protocol, with restic and S3", () => {
   });
 
   it("hands out a job, stores the stream as a snapshot, and serves it back", async () => {
-    const admin = await createUser();
+    const admin = await createUser({ isSuperadmin: true });
     await setUpTarget(admin);
     const source = await appSource(admin.id);
 
@@ -211,7 +211,7 @@ describe("the agent protocol, with restic and S3", () => {
   });
 
   it("saves nothing when the totals do not match, and records the agent's failure", async () => {
-    const admin = await createUser();
+    const admin = await createUser({ isSuperadmin: true });
     await setUpTarget(admin);
     const source = await appSource(admin.id);
     await request("POST", `/api/v1/sources/${source.id}/run`, { userId: admin.id, body: {} });
@@ -254,7 +254,7 @@ describe("the agent protocol, with restic and S3", () => {
   });
 
   it("stops an upload an admin cancels", async () => {
-    const admin = await createUser();
+    const admin = await createUser({ isSuperadmin: true });
     await setUpTarget(admin);
     const source = await appSource(admin.id);
     await request("POST", `/api/v1/sources/${source.id}/run`, { userId: admin.id, body: {} });
@@ -286,7 +286,7 @@ describe("the agent protocol, with restic and S3", () => {
     const runOf = async (id: string) => (await getDb().select().from(runs).where(eq(runs.id, id)))[0]!;
 
     it("queues a scheduled backup again when the web process stops, and the agent sends it again", async () => {
-      const admin = await createUser();
+      const admin = await createUser({ isSuperadmin: true });
       const { source, jobId } = await scheduledJob(admin.id);
       await upload(source.token, jobId, stream(PART));
 
@@ -325,7 +325,7 @@ describe("the agent protocol, with restic and S3", () => {
     });
 
     it("queues every backup again each time the web process stops, a manual one too", async () => {
-      const admin = await createUser();
+      const admin = await createUser({ isSuperadmin: true });
       const { source, jobId } = await scheduledJob(admin.id);
       // Two deploys during the same backup.
       await abortAllUploads();
@@ -356,7 +356,7 @@ describe("the agent protocol, with restic and S3", () => {
     });
 
     it("queues a backup again only once after the agent restarted, and a manual backup never", async () => {
-      const admin = await createUser();
+      const admin = await createUser({ isSuperadmin: true });
       const { source, jobId } = await scheduledJob(admin.id);
       // The agent restarted during the upload (it asks again with the upload open), twice: the
       // backup may be what ends the agent (out of memory), so the second time ends it.
@@ -385,7 +385,7 @@ describe("the agent protocol, with restic and S3", () => {
     });
 
     it("queues a scheduled backup again when the agent restarted, and hands it out at once", async () => {
-      const admin = await createUser();
+      const admin = await createUser({ isSuperadmin: true });
       const { source, jobId } = await scheduledJob(admin.id);
       await upload(source.token, jobId, stream(PART));
       // The agent restarted and asks for work while its upload is still open.
@@ -399,7 +399,7 @@ describe("the agent protocol, with restic and S3", () => {
     });
 
     it("lets no late request of the first attempt end the retry", async () => {
-      const admin = await createUser();
+      const admin = await createUser({ isSuperadmin: true });
       const { source, jobId } = await scheduledJob(admin.id);
       // A `/fail` of the first attempt arrives, then waits (its client gave up after a minute)...
       const arrived = Date.now();
@@ -424,7 +424,7 @@ describe("the agent protocol, with restic and S3", () => {
     });
 
     it("lets no late /fail end a retry that is still starting up", async () => {
-      const admin = await createUser();
+      const admin = await createUser({ isSuperadmin: true });
       await setUpTarget({ id: admin.id, email: "ada@example.org" });
       const source = await appSource(admin.id);
       const run = await createRun(getDb(), { kind: "backup", sourceId: source.id, trigger: "schedule" });
@@ -446,7 +446,7 @@ describe("the agent protocol, with restic and S3", () => {
     });
 
     it("queues a backup again each time the agent was stopped (an update of the agent)", async () => {
-      const admin = await createUser();
+      const admin = await createUser({ isSuperadmin: true });
       const { source, jobId } = await scheduledJob(admin.id);
       await upload(source.token, jobId, stream(PART));
       for (const update of [1, 2]) {
@@ -470,7 +470,7 @@ describe("the agent protocol, with restic and S3", () => {
     });
 
     it("queues a scheduled backup again that a crashed web process left running", async () => {
-      const admin = await createUser();
+      const admin = await createUser({ isSuperadmin: true });
       await setUpTarget(admin);
       const source = await appSource(admin.id);
       const [orphan] = await getDb()

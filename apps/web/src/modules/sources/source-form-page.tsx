@@ -64,7 +64,7 @@ export function EditSourcePage({ id }: { id: string }) {
   const t = useT(messages);
   const source = useQuery({ ...sourceQuery(id), refetchInterval: false });
   if (source.isLoading) return <LoadingState />;
-  if (source.isError || !source.data) {
+  if (source.isError || !source.data?.config) {
     return (
       <Page>
         <ErrorState error={source.error} onRetry={() => void source.refetch()} />

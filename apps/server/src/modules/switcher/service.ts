@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Pool } from "pg";
 import { z } from "zod";
+import { expiredSwitchGroups } from "../../switch-access";
 
 const secret = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const identity = z.strictObject({ issuer: z.string().min(1).max(1024), subject: z.string().min(1).max(512) });
@@ -161,8 +162,22 @@ export function switcher(db: Pool, settings: Settings, access: Access) {
       await db.query("DELETE FROM switcher_pairs WHERE id='hub' AND proof=$1", [saved.salt]);
       return { ok: true };
     }
-    const allowed = step.identity.issuer === issuer && !!(await access(step.identity));
-    return { ok: allowed && token === (await current())?.token };
+    if (step.identity.issuer !== issuer) return { ok: false };
+    const allowed = await access(step.identity);
+    const groups = allowed ? [] : await expiredSwitchGroups(step.identity);
+    if (token !== (await current())?.token) return { ok: false };
+    if (!groups.length) return { ok: !!allowed };
+
+    // Hub compares its live directory paths without receiving CRM role names
+    // or a person's memberships. An older Hub only accepts { ok: true }.
+    const { issuer: provider, subject } = step.identity;
+    return {
+      keycloakGroupHashes: groups.map((path) =>
+        createHmac("sha256", token)
+          .update(JSON.stringify(["switcher-group", provider, subject, path]))
+          .digest("base64url"),
+      ),
+    };
   }
   return { list, status, change, receive };
 }

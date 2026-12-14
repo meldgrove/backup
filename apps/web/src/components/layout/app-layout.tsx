@@ -1,7 +1,7 @@
+import { appIcons } from "@/app-icons";
 import { useApplications } from "@/hooks/use-switcher";
 import { useEffect } from "react";
 import { Link, Outlet, useRouter, useRouterState } from "@tanstack/react-router";
-import { DatabaseBackup } from "lucide-react";
 import { AppFrame, type FrameLink, type NavGroup } from "@meldgrove/ui/app-frame";
 import { UpdateButton } from "@meldgrove/ui/updates";
 import { useMe } from "@/hooks/use-me";
@@ -80,7 +80,7 @@ export function AppLayout() {
       {/* No `search`: the API has no text search, so the search offers the pages. */}
       <AppFrame
         applications={applications}
-        app={{ name: DEFAULT_APP_NAME, icon: <DatabaseBackup /> }}
+        app={{ name: DEFAULT_APP_NAME, icon: appIcons.backups }}
         nav={nav}
         pathname={pathname}
         link={AppLink}

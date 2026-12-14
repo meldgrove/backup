@@ -80,7 +80,7 @@ export function AppLayout() {
       {/* No `search`: the API has no text search, so the search offers the pages. */}
       <AppFrame
         applications={applications}
-        app={{ name: appName, icon: <DatabaseBackup /> }}
+        app={{ name: DEFAULT_APP_NAME, icon: <DatabaseBackup /> }}
         nav={nav}
         pathname={pathname}
         link={AppLink}

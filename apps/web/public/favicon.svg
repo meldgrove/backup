@@ -1,8 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 32 32" color="#262626">
-  <style>@media (prefers-color-scheme: dark) { svg { color: #0A0A0A; } }</style>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 32 32">
   <path fill="#737373" d="M9.3 0H28.5A3.5 3.5 0 0 1 32 3.5V22.7A9.3 9.3 0 0 1 22.7 32H3.5A3.5 3.5 0 0 1 0 28.5V9.3A9.3 9.3 0 0 1 9.3 0Z"/>
-  <path fill="#97B1CE" transform="translate(2 2) scale(.875)" d="M9.3 0H28.5A3.5 3.5 0 0 1 32 3.5V22.7A9.3 9.3 0 0 1 22.7 32H3.5A3.5 3.5 0 0 1 0 28.5V9.3A9.3 9.3 0 0 1 9.3 0Z"/>
-  <g fill="currentColor" transform="scale(2)">
+  <g fill="#FFFFFF" transform="scale(2)">
     <ellipse cx="8" cy="4" rx="5" ry="2"/>
     <path d="M3 6Q8 8.5 13 6V8Q13 10 8 10T3 8ZM3 10Q8 12.5 13 10V12Q13 14 8 14T3 12Z"/>
   </g>

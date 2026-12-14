@@ -1,5 +1,6 @@
 import { and, eq, type SQL } from "drizzle-orm";
 import { z } from "zod";
+import { config } from "./config";
 import { configured } from "./auth/policy";
 import { recheckNative } from "./auth/native";
 import { getDb } from "./db/client";
@@ -9,7 +10,7 @@ type Identity = { issuer: string; subject: string };
 
 // The reviewed binding must still match the local user and OIDC account.
 // Directory admission expires with the verified claims, not with a cookie.
-async function assignment(where: SQL) {
+async function reviewed(where: SQL) {
   const [row] = await getDb()
     .select({
       user: users,
@@ -27,9 +28,34 @@ async function assignment(where: SQL) {
   const link = links.find((item) => item.userId === user.id && item.subject === subject);
   if (!link) return null;
   if (policy.mode === "groups") {
-    if (user.adminSource !== "group" || !user.directoryExpiresAt || user.directoryExpiresAt <= new Date())
-      return null;
+    if (user.adminSource !== "group" || !user.directoryExpiresAt) return null;
   } else if (user.adminSource !== "local" || user.isSuperadmin !== (link.role === "superadmin")) return null;
+  return row;
+}
+
+// Only an expired external group check can be refreshed for a shortcut.
+// A denied login removes isAdmin and clears the expiry.
+export async function expiredSwitchGroups(identity: Identity): Promise<string[]> {
+  const row = await reviewed(eq(accounts.accountId, identity.subject));
+  const settings = config();
+  if (
+    !row ||
+    row.policy.mode !== "groups" ||
+    row.policy.issuer !== identity.issuer ||
+    !row.user.directoryExpiresAt ||
+    row.user.directoryExpiresAt > new Date() ||
+    settings.OIDC_GROUPS_CLAIM !== "groups"
+  )
+    return [];
+  return [...settings.adminGroups, ...settings.superadminGroups].filter((path) => path.startsWith("/"));
+}
+
+async function assignment(where: SQL) {
+  const row = await reviewed(where);
+  if (!row) return null;
+  const { user, subject, policy } = row;
+  if (policy.mode === "groups" && (!user.directoryExpiresAt || user.directoryExpiresAt <= new Date()))
+    return null;
   if (
     policy.mode === "native" &&
     !(await recheckNative(

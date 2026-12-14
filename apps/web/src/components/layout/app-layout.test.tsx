@@ -22,7 +22,7 @@ afterEach(() => vi.unstubAllGlobals());
 function renderAt(path: string, superadmin = true) {
   stubApi({
     "GET /me": { body: { ...ME, isSuperadmin: superadmin } },
-    "GET /auth-config": { body: { appName: "Backups", providerName: "Keycloak" } },
+    "GET /auth-config": { body: { appName: "Example backup service", providerName: "Keycloak" } },
     [`GET /sources/${IDS.app}`]: {
       body: superadmin ? appSource() : { ...appSource(), config: null, agent: null },
     },
@@ -50,6 +50,7 @@ describe("app frame", () => {
         .getAllByRole("link")
         .map((link) => link.textContent),
     ).toEqual(["Dashboard", "Sources", "Runs"]);
+    expect(screen.getByRole("link", { name: "Backups" })).toHaveAttribute("href", "/");
     expect(screen.queryByRole("link", { name: /Edit/ })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Back up now/ })).toBeInTheDocument();
   });

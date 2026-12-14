@@ -252,12 +252,20 @@ In **Updates**, find **App switcher**, verify the Hub address
 and choose **Create connection code**. Within ten minutes, enter the
 code in **Hub → Administration → App switcher** for this installation.
 
-People can now open the sidebar switcher in any connected app. The menu
+The sidebar shows the short app name even in administration. The menu
 includes only destinations that confirm current access for that person.
 The servers share the issuer and subject for this check. Each destination
 still checks sign-in and access. An unavailable app stays hidden.
 Switching grants no access to records or AI clients. Personal session
 links are no longer used.
+
+Signing out leaves the connection in place. If previously verified
+groups expire, Hub can use its existing Keycloak directory to check the
+same enabled account against the app's role rules. The app must still
+have an active mapping. Backups requires an exact match for a full group
+path in the admin or superadmin rules.
+Use the `groups` claim with full paths for this check.
+The result only controls the shortcut. It never renews access.
 
 A superadmin can disconnect from either app. If a server is offline,
 disconnect its remaining entry before reconnecting. For more detail see

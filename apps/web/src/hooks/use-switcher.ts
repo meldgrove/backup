@@ -14,8 +14,8 @@ const icons = {
 type Link = { id: keyof typeof icons; name: string; origin: string };
 const withIcon = (link: Link) => ({ ...link, icon: createElement(icons[link.id]) });
 
-// Fetch separately so a slow destination cannot block navigation. Hide stale
-// and failed entries even when the query library retains a previous result.
+// Keep the current user's menu open during a refresh. A failed or empty
+// response removes the links, even if the query cache still has old data.
 export function useApplications() {
   const id = useMe().id;
   const query = useQuery({
@@ -27,7 +27,5 @@ export function useApplications() {
     refetchOnWindowFocus: "always",
     refetchInterval: 30_000,
   });
-  return query.isSuccess && query.fetchStatus === "idle"
-    ? (query.data?.applications ?? []).map(withIcon)
-    : [];
+  return query.isSuccess ? (query.data.applications ?? []).map(withIcon) : [];
 }

@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_RETENTION } from "@backups/shared/api/schedule";
-import { switchAccess, switchIdentity } from "../switch-access";
+import { expiredSwitchGroups, switchAccess, switchIdentity } from "../switch-access";
 import { runCli } from "../cli/main";
 import { resetConfigForTests } from "../config";
 import { getDb } from "../db/client";
@@ -474,9 +474,12 @@ describe("staff sign-in and provider migration", () => {
       .update(users)
       .set({ directoryExpiresAt: new Date(1) });
     expect(await switchAccess(identity)).toBeNull();
+    expect(await expiredSwitchGroups(identity)).toEqual(["/backup-admins", "/backup-superadmins"]);
+    expect(await expiredSwitchGroups({ ...identity, issuer: issuer + "/other" })).toEqual([]);
     overrides = { groups: [] };
     expect((await login()).status).toBe(401);
     expect(await switchAccess(identity)).toBeNull();
+    expect(await expiredSwitchGroups(identity)).toEqual([]);
   });
   it("enforces signed token, issuer, audience, party, nonce, issue time and expiry", async () => {
     await apply(initial());

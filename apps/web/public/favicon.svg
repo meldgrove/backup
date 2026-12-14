@@ -1,1 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#2563eb"/><g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="14" cy="9" rx="7" ry="2.75"/><path d="M7 9v11c0 1.5 3.1 2.75 7 2.75"/><path d="M21 9v4"/><path d="M7 14.5c0 1.5 3.1 2.75 7 2.75"/><path d="M27 21a5 5 0 1 1-1.5-3.6"/><path d="M27 15.5v3h-3"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 32 32" color="#262626">
+  <style>@media (prefers-color-scheme: dark) { svg { color: #0A0A0A; } }</style>
+  <path fill="#737373" d="M9.3 0H28.5A3.5 3.5 0 0 1 32 3.5V22.7A9.3 9.3 0 0 1 22.7 32H3.5A3.5 3.5 0 0 1 0 28.5V9.3A9.3 9.3 0 0 1 9.3 0Z"/>
+  <path fill="#97B1CE" transform="translate(2 2) scale(.875)" d="M9.3 0H28.5A3.5 3.5 0 0 1 32 3.5V22.7A9.3 9.3 0 0 1 22.7 32H3.5A3.5 3.5 0 0 1 0 28.5V9.3A9.3 9.3 0 0 1 9.3 0Z"/>
+  <g fill="currentColor" transform="scale(2)">
+    <ellipse cx="8" cy="4" rx="5" ry="2"/>
+    <path d="M3 6Q8 8.5 13 6V8Q13 10 8 10T3 8ZM3 10Q8 12.5 13 10V12Q13 14 8 14T3 12Z"/>
+  </g>
+</svg>

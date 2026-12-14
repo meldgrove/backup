@@ -1,18 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useMe } from "@/hooks/use-me";
-import { createElement } from "react";
-import { CalendarDays, LayoutDashboard, ShieldCheck, Users, LifeBuoy, DatabaseBackup } from "lucide-react";
-const icons = {
-  hub: LayoutDashboard,
-  crm: Users,
-  event: CalendarDays,
-  iam: ShieldCheck,
-  helpdesk: LifeBuoy,
-  backups: DatabaseBackup,
-};
-type Link = { id: keyof typeof icons; name: string; origin: string };
-const withIcon = (link: Link) => ({ ...link, icon: createElement(icons[link.id]) });
+import { appIcons } from "@/app-icons";
+
+type Link = { id: keyof typeof appIcons; name: string; origin: string };
+const withIcon = (link: Link) => ({
+  ...link,
+  icon: Object.hasOwn(appIcons, link.id) ? appIcons[link.id] : undefined,
+});
 
 // Keep the current user's menu open during a refresh. A failed or empty
 // response removes the links, even if the query cache still has old data.

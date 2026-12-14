@@ -1,7 +1,8 @@
+import { appIcons } from "@/app-icons";
 import { useState } from "react";
 import { createRoute, redirect } from "@tanstack/react-router";
 import { z } from "zod";
-import { DatabaseBackup, LogIn } from "lucide-react";
+import { LogIn } from "lucide-react";
 import { Alert, AlertDescription } from "@meldgrove/ui/alert";
 import { Button } from "@meldgrove/ui/button";
 import { SignInPage as SignInLayout } from "@meldgrove/ui/sign-in-page";
@@ -66,7 +67,7 @@ function SignInPage() {
 
   return (
     <SignInLayout
-      app={{ name: config?.appName || DEFAULT_APP_NAME, icon: <DatabaseBackup /> }}
+      app={{ name: config?.appName || DEFAULT_APP_NAME, icon: appIcons.backups }}
       tagline={t("description")}
       repositoryUrl={REPOSITORY_URL}
     >

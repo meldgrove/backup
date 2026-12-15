@@ -47,6 +47,7 @@ export type StaffPolicy = {
   clientId: string;
   mode: "local" | "groups" | "native";
   source?: "id_token" | "userinfo";
+  pilot?: string;
   maxAgeSeconds: number;
   directory: string | null;
 };

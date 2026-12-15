@@ -3,6 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { configured, directoryFingerprint } from "../auth/policy";
 import { operator } from "../auth/principal";
+import { config } from "../config";
 import { audit } from "../core/audit";
 import { getDb, type Tx } from "../db/client";
 import {
@@ -71,6 +72,7 @@ async function review(
 ) {
   const policy = {
     ...input.policy,
+    ...(config().IAM_ZITADEL_TOKEN && { pilot: config().IAM_ORIGIN }),
     directory: input.policy.mode === "groups" ? directoryFingerprint() : null,
   };
   if (!configured(policy)) throw refused("Check the configured provider, client and group rules.");
@@ -79,6 +81,7 @@ async function review(
     (current
       ? current.policy.mode !== policy.mode ||
         current.policy.issuer !== policy.issuer ||
+        current.policy.pilot !== policy.pilot ||
         current.policy.clientId !== policy.clientId
       : people.length > 0)
   )

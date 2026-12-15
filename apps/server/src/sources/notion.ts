@@ -6,7 +6,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { setTimeout as wait } from "node:timers/promises";
-import type { SourceTest } from "@backups/shared/api/sources";
+import type { SourceTest } from "@backup/shared/api/sources";
 import * as Sentry from "@sentry/node";
 import {
   cleanName,

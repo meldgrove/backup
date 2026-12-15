@@ -1,6 +1,6 @@
 # Contributing
 
-Meldgrove Backups is a Hono server and a React web app in one repository
+Meldgrove Backup is a Hono server and a React web app in one repository
 (npm workspaces). `AGENTS.md` has the layout and the rules; this file has
 the setup and the checks.
 
@@ -24,15 +24,15 @@ npm run dev
 
 - Web app: http://localhost:5173 (Vite, passes `/api` and `/-` to the server)
 - Server: http://localhost:3000
-- Keycloak: http://localhost:8114 (admin / admin), realm `backups`. Test
-  users share the password `backups-dev`. `grace@example.org` is an admin in
+- Keycloak: http://localhost:8114 (admin / admin), realm `backup`. Test
+  users share the password `backup-dev`. `grace@example.org` is an admin in
   `/backup-admins` and `lin@example.org` is a superadmin in
   `/backup-superadmins`. Sign-in fails for
   `ada@example.org` and `rita@example.org`. For an existing installation
   [review the actual subjects and app IDs](docs/configuration.md#sign-in-and-admins).
 - S3 storage (RustFS): endpoint http://localhost:9114, console
-  http://localhost:9115, key `backups` / `backups-dev-secret`, bucket
-  `backups` with Object Lock and lifecycle rules.
+  http://localhost:9115, key `backup` / `backup-dev-secret`, bucket
+  `backup` with Object Lock and lifecycle rules.
 - Mailpit: http://localhost:8125 (SMTP `localhost:1035`, no security).
 
 To try an app source, run the [backup agent](https://github.com/meldgrove/backup-agent)
@@ -77,7 +77,7 @@ in it. Update the docs when behavior or configuration changes.
 A release bundles everything merged to `main` since the previous one.
 Maintainers start it by hand with **Actions → Release → Run workflow**
 (the shared Meldgrove release workflow): it tags the next `vX.Y.Z` on a
-`main` commit that passed CI, publishes `ghcr.io/meldgrove/backups` for
+`main` commit that passed CI, publishes `ghcr.io/meldgrove/backup` for
 amd64 and arm64, moves the branch `stable`, and writes the release notes from
 the pull request titles. No file holds the version.
 
@@ -92,7 +92,7 @@ maintainers.
 4. For a release that needs action, put the steps at the top of its notes.
 
 Release builds upload the source maps to the Sentry project
-`meldgrove/backups` with the organization secret `SENTRY_AUTH_TOKEN`
+`meldgrove/backup` with the organization secret `SENTRY_AUTH_TOKEN`
 (Dockerfile). Without the secret, the release warns and uploads nothing.
 
 The versions of restic and rclone are build arguments in the `Dockerfile`,

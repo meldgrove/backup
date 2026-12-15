@@ -192,7 +192,7 @@ is in each block's `rich_text`), `pages/<page id>/files/` its files, and
 `data-sources/` the columns of each database. Notion has no import of
 these files: take what you need from them, by hand or with Notion's API.
 
-## This app (Meldgrove Backups)
+## This app (Meldgrove Backup)
 
 Prepare an empty, isolated destination as above. Point the PostgreSQL
 service named `restore` at that destination before running these commands.

@@ -1,7 +1,7 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import type { RunDetail } from "@backups/shared/api/runs";
-import type { Source } from "@backups/shared/api/sources";
+import type { RunDetail } from "@backup/shared/api/runs";
+import type { Source } from "@backup/shared/api/sources";
 import { runKeys } from "@/modules/runs/api";
 import { sourceKeys } from "@/modules/sources/api";
 

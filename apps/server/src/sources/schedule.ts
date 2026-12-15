@@ -1,7 +1,7 @@
 import { Cron } from "croner";
-import { overdueAfterMs, scheduleCron, type Schedule } from "@backups/shared/api/schedule";
-import type { Run, RunStatus } from "@backups/shared/api/runs";
-import type { SourceStatus } from "@backups/shared/api/sources";
+import { overdueAfterMs, scheduleCron, type Schedule } from "@backup/shared/api/schedule";
+import type { Run, RunStatus } from "@backup/shared/api/runs";
+import type { SourceStatus } from "@backup/shared/api/sources";
 
 /** The first planned time after `after`, in the time zone `timezone`. */
 export function nextRunAfter(schedule: Schedule, after: Date, timezone: string): Date {

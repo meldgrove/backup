@@ -1,6 +1,6 @@
 # Configuration
 
-Environment variables of Meldgrove Backups, set in `.env` next to
+Environment variables of Meldgrove Backup, set in `.env` next to
 `compose.yaml` (or in Coolify's environment variables). Blank values count
 as unset. Everything else (the target, sources, schedules, retention,
 alerts) is set up in the app: on its pages, or on the server with
@@ -10,12 +10,16 @@ alerts) is set up in the app: on its pages, or on the server with
 
 | Variable                                              | Meaning                                                                                                                                                                                                                                             |
 | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `BACKUPS_VERSION`                                     | Compose only: the release to run, e.g. `0.1.0`, or a series such as `0.1`.                                                                                                                                                                          |
-| `APP_URL`                                             | The public URL, e.g. `https://backups.example.org`. Agents use it too.                                                                                                                                                                              |
-| `DATABASE_URL`                                        | PostgreSQL, e.g. `postgres://backups:…@postgres:5432/backups`.                                                                                                                                                                                      |
+| `BACKUP_VERSION`                                      | Compose only: the release to run, e.g. `0.3.0`, or a series such as `0.3`.                                                                                                                                                                          |
+| `APP_URL`                                             | The public URL, e.g. `https://backup.example.org`. Agents use it too.                                                                                                                                                                               |
+| `DATABASE_URL`                                        | PostgreSQL, e.g. `postgres://backup:…@postgres:5432/backup`.                                                                                                                                                                                        |
 | `AUTH_SECRET`                                         | Signs sessions. At least 32 characters: `openssl rand -base64 32`.                                                                                                                                                                                  |
 | `ENCRYPTION_KEY`                                      | Encrypts stored secrets (the bucket's keys, the repository password, service account keys, client secrets, the SMTP password, the heartbeat URL). 32 bytes, base64: `openssl rand -base64 32`. Changing it makes them unreadable: enter them again. |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | The OpenID Connect provider; redirect URL `<APP_URL>/api/auth/callback/oidc`.                                                                                                                                                                       |
+
+With bundled PostgreSQL, `POSTGRES_USER` and `POSTGRES_DB` both default
+to `backup`. For an existing volume, keep the original role, database and
+`DATABASE_URL`. See [the rename instructions](deployment.md#moving-from-meldgrove-backups).
 
 ## Sign-in and admins
 
@@ -40,7 +44,7 @@ tokens. Register the callback above.
 | `OIDC_PROVIDER_NAME` | `single sign-on`       | Shown on the sign-in button.                                                             |
 | `OIDC_SCOPES`        | `openid email profile` | Keep `openid`. Include the provider's group scope if necessary.                          |
 | `SESSION_HOURS`      | `12`                   | Upper limit on browser sessions. The shorter identity limits below also apply.           |
-| `APP_NAME`           | `Backups`              | Name in the browser and on the sign-in page.                                             |
+| `APP_NAME`           | `Backup`               | Name in the browser and on the sign-in page.                                             |
 
 ### IAM passkeys on a new installation
 
@@ -48,7 +52,7 @@ Choose one provider for the installation. Keep direct external OpenID
 Connect with `IAM_NATIVE=0`, or use IAM passkeys as follows. Changing
 an existing installation to or from IAM passkeys is unsupported.
 
-1. Have an IAM superadmin register Backups as a Meldgrove client on the
+1. Have an IAM superadmin register Backup as a Meldgrove client on the
    login service. Use authorization code flow with S256 PKCE, client
    authentication by `client_secret_post` and signed RS256 ID tokens.
    Approve `openid profile email groups`. Register these exact URLs.
@@ -62,8 +66,8 @@ an existing installation to or from IAM passkeys is unsupported.
    `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`. Use HTTPS origins without a
    path or trailing slash for the issuer and `APP_URL`. Clear
    `ADMIN_GROUPS` and `SUPERADMIN_GROUPS`. Keep `OIDC_GROUPS_CLAIM=groups`.
-   Backups requests the four scopes above automatically.
-3. Enable protected recovery in IAM for each assigned person. Backups
+   Backup requests the four scopes above automatically.
+3. Enable protected recovery in IAM for each assigned person. Backup
    admits only administrators. Groups alone never grant a role. Review
    the exact IAM subject and an explicit `admin` or `superadmin` role for
    each person. Use the review commands below with a mapping like this.
@@ -72,7 +76,7 @@ an existing installation to or from IAM passkeys is unsupported.
    {
      "policy": {
        "issuer": "https://login.example.org",
-       "clientId": "backups",
+       "clientId": "backup",
        "mode": "native",
        "maxAgeSeconds": 900
      },
@@ -85,7 +89,7 @@ Sessions last up to 12 hours from passkey verification. Lower
 require verification within five minutes. After verification, repeat the
 action. Sign out ends the shared IAM login on this browser.
 
-Backups silently rechecks IAM access during use. Set `maxAgeSeconds` from
+Backup silently rechecks IAM access during use. Set `maxAgeSeconds` from
 60 to 900. If IAM is unavailable, existing browser and switcher access
 stop at this limit after the last successful check. New sign-ins need IAM.
 A change to IAM groups or access revision ends the previous access.
@@ -109,7 +113,7 @@ Backup agents and scheduled jobs use separate credentials and keep running.
    {
      "policy": {
        "issuer": "https://sso.example.org/realms/staff",
-       "clientId": "backups",
+       "clientId": "backup",
        "mode": "groups",
        "source": "id_token",
        "maxAgeSeconds": 600
@@ -210,7 +214,7 @@ Slack ID.
 | ------------------------------------ | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `APP_ROLE`                           | `all`                           | Set by the image's command: `all`, `web`, `worker`, `migrate`.                                                                                                                                                                             |
 | `PORT`, `HOST`                       | `3000`, `0.0.0.0`               | Where `web` listens in the container.                                                                                                                                                                                                      |
-| `BACKUPS_PORT`                       | `3000`                          | Compose only: the host port on `127.0.0.1`.                                                                                                                                                                                                |
+| `BACKUP_PORT`                        | `3000`                          | Compose only: the host port on `127.0.0.1`.                                                                                                                                                                                                |
 | `TRUST_PROXY`                        | `true` in Compose               | Reverse proxies in front that set `X-Forwarded-For`: `true` (one), a number, or `false`.                                                                                                                                                   |
 | `RUN_MIGRATIONS`                     | `false`                         | Apply migrations at start (single-container setups).                                                                                                                                                                                       |
 | `DATABASE_POOL_SIZE`                 | `10`                            | Connections per process.                                                                                                                                                                                                                   |
@@ -231,18 +235,18 @@ Slack ID.
 
 ## Error reports (Sentry)
 
-| Variable                    | Default                 | Meaning                                                          |
-| --------------------------- | ----------------------- | ---------------------------------------------------------------- |
-| `SENTRY_DSN`                |                         | Error reports to Sentry or a compatible service; off when unset. |
-| `SENTRY_ENVIRONMENT`        | `NODE_ENV`              |                                                                  |
-| `SENTRY_RELEASE`            | `backups@<APP_VERSION>` |                                                                  |
-| `SENTRY_TRACES_SAMPLE_RATE` | `0`                     | Share of requests and page loads traced, 0 to 1.                 |
+| Variable                    | Default                | Meaning                                                          |
+| --------------------------- | ---------------------- | ---------------------------------------------------------------- |
+| `SENTRY_DSN`                |                        | Error reports to Sentry or a compatible service; off when unset. |
+| `SENTRY_ENVIRONMENT`        | `NODE_ENV`             |                                                                  |
+| `SENTRY_RELEASE`            | `backup@<APP_VERSION>` |                                                                  |
+| `SENTRY_TRACES_SAMPLE_RATE` | `0`                    | Share of requests and page loads traced, 0 to 1.                 |
 
 ## Switch between Meldgrove apps
 
 Set `HUB_ORIGIN` to the exact HTTPS origin of Hub, for example
-`https://hub.example.invalid`. In Hub set `BACKUPS_ORIGIN` to the
-HTTPS origin of Backups. Use different origins without paths or trailing
+`https://hub.example.invalid`. In Hub set `BACKUP_ORIGIN` to the
+HTTPS origin of Backup. Use different origins without paths or trailing
 slashes. Restart both apps. Keep request and response bodies out of
 logs. Both servers must reach `POST /api/v1/hooks/switcher` on the other.
 
@@ -262,7 +266,7 @@ links are no longer used.
 Signing out leaves the connection in place. If previously verified
 groups expire, Hub can use its existing Keycloak directory to check the
 same enabled account against the app's role rules. The app must still
-have an active mapping. Backups requires an exact match for a full group
+have an active mapping. Backup requires an exact match for a full group
 path in the admin or superadmin rules.
 Use the `groups` claim with full paths for this check.
 The result only controls the shortcut. It never renews access.

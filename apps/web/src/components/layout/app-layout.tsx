@@ -33,7 +33,7 @@ const AppLink: FrameLink = ({ href, ...props }) => (
   <Link to={href} activeOptions={{ exact: true }} {...props} />
 );
 
-/** The signed-in application frame: @meldgrove/ui's AppFrame with the navigation of Backups. */
+/** The signed-in application frame: @meldgrove/ui's AppFrame with the navigation of Backup. */
 export function AppLayout() {
   const me = useMe();
   const applications = useApplications();
@@ -80,7 +80,7 @@ export function AppLayout() {
       {/* No `search`: the API has no text search, so the search offers the pages. */}
       <AppFrame
         applications={applications}
-        app={{ name: DEFAULT_APP_NAME, icon: appIcons.backups }}
+        app={{ name: DEFAULT_APP_NAME, icon: appIcons.backup }}
         nav={nav}
         pathname={pathname}
         link={AppLink}

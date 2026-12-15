@@ -41,10 +41,10 @@ x-crm: &crm
   AUTH_SECRET: ${CRM_AUTH}
   ENCRYPTION_KEY: ${CRM_KEY}
 
-x-backups: &backups
+x-backup: &backup
   <<: *runtime
-  AUTH_SECRET: ${BACKUPS_AUTH}
-  ENCRYPTION_KEY: ${BACKUPS_KEY}
+  AUTH_SECRET: ${BACKUP_AUTH}
+  ENCRYPTION_KEY: ${BACKUP_KEY}
   AGENT_PART_MB: "1"
   AGENT_POLL_SECONDS: "5"
 
@@ -120,23 +120,23 @@ services:
       OIDC_CLIENT_SECRET: ${OIDC_SECRET}
     tmpfs: [/tmp]
     volumes: ["./probe.mjs:/probe.mjs:ro", issuer-ca:/ca]
-  backups:
+  backup:
     <<: *web
-    image: ${BACKUPS_IMAGE}
+    image: ${BACKUP_IMAGE}
     networks: [storage, administration]
     volumes: [issuer-ca:/ca:ro]
     environment:
-      <<: *backups
-      APP_URL: https://backups:3000
+      <<: *backup
+      APP_URL: https://backup:3000
       DATABASE_URL: postgres://app:${DB_PASSWORD}@catalog:5432/app
-  backups-new:
+  backup-new:
     <<: *web
-    image: ${BACKUPS_IMAGE}
+    image: ${BACKUP_IMAGE}
     networks: [storage, administration]
     volumes: [issuer-ca:/ca:ro]
     environment:
-      <<: *backups
-      APP_URL: https://backups-new:3000
+      <<: *backup
+      APP_URL: https://backup-new:3000
       DATABASE_URL: postgres://app:${DB_PASSWORD}@catalog-new:5432/app
   hub-agent:
     <<: *agent
@@ -144,7 +144,7 @@ services:
       APP_NAME: hub
       APP_IMAGE: ${HUB_IMAGE}
       APP_SECRETS: AUTH_SECRET,ENCRYPTION_KEY,OIDC_CLIENT_SECRET
-      BACKUP_URL: http://backups:3000
+      BACKUP_URL: http://backup:3000
       BACKUP_TOKEN: ${HUB_TOKEN:-}
       DATABASE_URL: postgres://agent:${HUB_READER}@hub-db:5432/app
     volumes: [files:/data/files:ro]
@@ -154,7 +154,7 @@ services:
       APP_NAME: crm
       APP_IMAGE: ${CRM_IMAGE}
       APP_SECRETS: AUTH_SECRET,ENCRYPTION_KEY,OIDC_CLIENT_SECRET
-      BACKUP_URL: http://backups:3000
+      BACKUP_URL: http://backup:3000
       BACKUP_TOKEN: ${CRM_TOKEN:-}
       DATABASE_URL: postgres://agent:${CRM_READER}@crm-db:5432/app
   s3:
@@ -176,7 +176,7 @@ services:
       AWS_EC2_METADATA_DISABLED: "true"
     command: ["s3api", "create-bucket", "--bucket", "recovery"]
   reader:
-    image: ${BACKUPS_IMAGE}
+    image: ${BACKUP_IMAGE}
     networks: [storage]
     entrypoint: ["sleep", "infinity"]
 

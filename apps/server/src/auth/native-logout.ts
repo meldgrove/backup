@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
-import type { NativeLogout } from "@backups/shared/api/users";
+import type { NativeLogout } from "@backup/shared/api/users";
 import { config } from "../config";
 import { decryptSecret } from "../core/crypto";
 import { getDb } from "../db/client";

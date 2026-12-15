@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { smtpReply } from "./smtp-reply";
 
-const login = { username: "backups@example.org", password: "pass word+1" };
+const login = { username: "backup@example.org", password: "pass word+1" };
 const base64 = (text: string) => Buffer.from(text).toString("base64");
 const failure = (response: unknown) => Object.assign(new Error("Message failed"), { response });
 

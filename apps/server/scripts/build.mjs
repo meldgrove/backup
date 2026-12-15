@@ -3,7 +3,7 @@
 // command into dist/cli.mjs. npm dependencies stay external (they are
 // installed in the image), @sentry/node too: its tracing hooks into packages
 // such as pg as they load, which does not work from inside a bundle. The
-// workspace package (@backups/shared) is bundled.
+// workspace package (@backup/shared) is bundled.
 import { build } from "esbuild";
 import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
@@ -13,7 +13,7 @@ const pkg = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
 // @meldgrove/ui is a root devDependency, not one of the server's: esbuild
 // bundles @meldgrove/ui/updates/server, and the image's production install
 // leaves out the package and its React peers.
-const external = Object.keys(pkg.dependencies).filter((name) => !name.startsWith("@backups/"));
+const external = Object.keys(pkg.dependencies).filter((name) => !name.startsWith("@backup/"));
 
 await rm(path.join(root, "dist"), { recursive: true, force: true });
 await build({

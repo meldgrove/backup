@@ -1,4 +1,4 @@
-import { DEFAULT_RETENTION, retentionOf } from "@backups/shared/api/schedule";
+import { DEFAULT_RETENTION, retentionOf } from "@backup/shared/api/schedule";
 import { config } from "../config";
 import type { Db, DbOrTx } from "../db/client";
 import { sources, type runs } from "../db/schema";

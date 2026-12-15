@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_RETENTION } from "@backups/shared/api/schedule";
+import { DEFAULT_RETENTION } from "@backup/shared/api/schedule";
 import { getDb } from "../db/client";
 import { runs, sources } from "../db/schema";
 import { resetConfigForTests } from "../config";
@@ -27,7 +27,7 @@ describe("the worker", () => {
   beforeAll(async () => {
     // A stand-in for pg_dump: the plumbing (restic --stdin-from-command, libpq's
     // settings in the environment) is what this test checks.
-    const directory = await mkdtemp(path.join(os.tmpdir(), "backups-pgdump-"));
+    const directory = await mkdtemp(path.join(os.tmpdir(), "backup-pgdump-"));
     const script = path.join(directory, "pg_dump");
     await writeFile(script, '#!/bin/sh\nprintf "dump of %s as %s\\n" "$PGDATABASE" "$PGUSER"\n');
     await chmod(script, 0o755);
@@ -96,7 +96,7 @@ describe("the worker", () => {
     expect(target.body.stats.storedBytes).toBeGreaterThan(0);
 
     const dashboard = await request("GET", "/api/v1/dashboard", { userId: admin.id });
-    expect(dashboard.body.selfBackup).toMatchObject({ status: "succeeded", sourceName: "Meldgrove Backups" });
+    expect(dashboard.body.selfBackup).toMatchObject({ status: "succeeded", sourceName: "Meldgrove Backup" });
     expect(dashboard.body.maintenance).toMatchObject({
       status: "succeeded",
       sourceName: "Repository upkeep",

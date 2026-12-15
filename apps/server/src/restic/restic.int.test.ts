@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "../db/client";
 import { openRepository } from "../target/target";
 import { createUser, eventually, leaveStaleLock, locksOf, resetDatabase, setUpTarget } from "../test/helpers";
-import { DEFAULT_RETENTION } from "@backups/shared/api/schedule";
+import { DEFAULT_RETENTION } from "@backup/shared/api/schedule";
 import {
   forgetByPolicy,
   listSnapshots,

@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_RETENTION } from "@backups/shared/api/schedule";
+import { DEFAULT_RETENTION } from "@backup/shared/api/schedule";
 import { resetConfigForTests } from "../config";
 import { closeDb, getDb } from "../db/client";
 import { auditLog, runs, settings, sources } from "../db/schema";
@@ -264,13 +264,13 @@ describe("cli settings … notifications", () => {
     port: SMTP_PORT,
     security: "none",
     username: "",
-    from: "backups@example.org",
+    from: "backup@example.org",
     recipients: ["it@example.org"],
   };
 
   it("saves the alerts, keeps the password write-only and sends the tests", async () => {
     const applied = await cli(["settings", "apply", "notifications"], {
-      email: { ...email, username: "backups", password: SMTP_PASSWORD },
+      email: { ...email, username: "backup", password: SMTP_PASSWORD },
       heartbeatUrl: "",
       notifyRecovery: true,
     });
@@ -282,7 +282,7 @@ describe("cli settings … notifications", () => {
     expect((await cli(["settings", "show", "notifications"])).stdout).toBe(applied.stdout);
     expect((await cli(["settings", "list"])).stdout).toContain(
       "notifications  set         email on; server localhost:" +
-        `${SMTP_PORT}; from backups@example.org; 1 recipient; password …7f3a; no Slack; no heartbeat\n`,
+        `${SMTP_PORT}; from backup@example.org; 1 recipient; password …7f3a; no Slack; no heartbeat\n`,
     );
     expect((await auditEntries("notifications.update"))[0]).toMatchObject({
       actorEmail: "operator",
@@ -290,7 +290,7 @@ describe("cli settings … notifications", () => {
     });
     // An omitted password keeps the saved one, as on the page.
     const again = await cli(["settings", "apply", "notifications"], {
-      email: { ...email, username: "backups" },
+      email: { ...email, username: "backup" },
       heartbeatUrl: "",
       notifyRecovery: false,
     });
@@ -316,7 +316,7 @@ describe("cli settings … notifications", () => {
     const mails = (await (await fetch(`${MAILPIT}/api/v1/messages`)).json()) as {
       messages: { Subject: string; Snippet: string }[];
     };
-    expect(mails.messages[0]).toMatchObject({ Subject: "[Backups] Test email" });
+    expect(mails.messages[0]).toMatchObject({ Subject: "[Backup] Test email" });
     expect(mails.messages[0]!.Snippet).toContain("The operator command (cli settings test notifications)");
 
     await cli(["settings", "apply", "notifications"], {
@@ -665,9 +665,9 @@ describe("the admin pages and the command", () => {
           host: "mail.example.org",
           port: 587,
           security: "starttls",
-          username: "backups",
+          username: "backup",
           password: SMTP_PASSWORD,
-          from: "backups@example.org",
+          from: "backup@example.org",
           recipients: [],
         },
         heartbeatUrl: "",
@@ -743,7 +743,7 @@ describe("the cli process", () => {
     expect(refused).toMatchObject({ code: 1, stdout: "" });
     expect(refused.stderr).toContain("endpoint:");
     const unreachable = await runProcess(["settings", "list"], {
-      env: { DATABASE_URL: "postgres://backups:backups@127.0.0.1:9/backups" },
+      env: { DATABASE_URL: "postgres://backup:backup@127.0.0.1:9/backup" },
     });
     expect(unreachable).toMatchObject({ code: 1, stdout: "" });
     expect(unreachable.stderr).toContain("Something went wrong. Try again.\n");

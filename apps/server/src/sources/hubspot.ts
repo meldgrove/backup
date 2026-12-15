@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { copyFile, mkdir, open, rename, rm, type FileHandle } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { SourceTest } from "@backups/shared/api/sources";
+import type { SourceTest } from "@backup/shared/api/sources";
 import { AppError } from "../http/errors";
 import { outlineStateDir, type FetchFailure, type OutlineItem, type OutlineSource } from "./outline";
 import { sourceSecret, type SourceRow } from "./service";

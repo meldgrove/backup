@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@meldgrove/ui/table";
-import type { Run } from "@backups/shared/api/runs";
+import type { Run } from "@backup/shared/api/runs";
 import { RunStatusBadge } from "@/components/status";
 import { When } from "@/components/when";
 import { useT } from "@/i18n";

@@ -1,6 +1,6 @@
 # Sources
 
-What Meldgrove Backups backs up, and how to connect it. Add a source under
+What Meldgrove Backup backs up, and how to connect it. Add a source under
 **Sources → Add source**. Each source has its own schedule (every few
 hours, daily or weekly, in the server's time zone `TZ`) and its own
 retention: the last N snapshots, and the newest snapshot of each of the last
@@ -21,16 +21,16 @@ The app's server runs the
 [backup agent](https://github.com/meldgrove/backup-agent), a sidecar
 service in the app's compose file. When a backup is due, the agent dumps the
 app's database (`pg_dump`) and reads the app's volumes (read-only), and
-streams both as one tar file to Backups, which stores it with restic. The
+streams both as one tar file to Backup, which stores it with restic. The
 agent connects out over HTTPS; it opens no port and holds no key of the
 bucket.
 
-1. In Backups, add a source of the kind **Meldgrove app**, e.g. "Handbook".
+1. In Backup, add a source of the kind **Meldgrove app**, e.g. "Handbook".
    The app shows the agent's token once, with the two lines for the app's
    `.env`:
 
    ```sh
-   BACKUP_URL=https://backups.example.org
+   BACKUP_URL=https://backup.example.org
    BACKUP_TOKEN=mgb_…
    ```
 
@@ -52,7 +52,7 @@ reports the names, never the values; the source page and the recovery kit
 list them. The backups do not hold these keys: keep a copy of the app's
 `.env` apart from its server, with the recovery kit.
 
-**Restarts.** A restart of Backups' `web` or of the agent during a backup
+**Restarts.** A restart of Backup’s `web` or of the agent during a backup
 ends the upload; the backup is then queued again, and the agent sends it
 again from the beginning at its next poll
 ([Upgrades](deployment.md#upgrades)). After a crash of either, only a
@@ -61,7 +61,7 @@ times its own updates run database migrations: a fresh backup is the way
 back.
 
 **Existing agents.** An agent already configured with a legacy `bkp_` token
-keeps working with its original source and database. Backups checks the
+keeps working with its original source and database. Backup checks the
 entire token against the stored hash. New and replacement tokens use
 `mgb_`. When switching to the Meldgrove agent, replace the token and
 update the agent together, then verify the source with `backup-agent check`.
@@ -94,7 +94,7 @@ are saved as `.docx`, `.xlsx`, `.pptx` and `.svg`.
 3. **The user to act as:** a Workspace user that sees what to back up, for
    example a dedicated `backup@example.org`, a member (Viewer is enough) of
    the shared drives, or with the folders shared with it.
-4. In Backups, add a source of the kind **Google Drive**: the user's
+4. In Backup, add a source of the kind **Google Drive**: the user's
    address, what to back up (the shared drive's ID; the folders' IDs, the
    last part of their address, `drive.google.com/drive/folders/<id>`, with
    a name for each; or all shared drives), and the JSON key.
@@ -145,7 +145,7 @@ person's documents. Each run saves:
    integrations → Create custom integration; it needs the Core Pro plan)
    with **read** access to the employee attributes to back up and to
    documents. Personio sends only the attributes ticked for the credential.
-2. In Backups, add a source of the kind **Personio**: the client ID and
+2. In Backup, add a source of the kind **Personio**: the client ID and
    secret, and whether to back up documents.
 3. **Test** counts the people and checks that documents can be listed.
 
@@ -176,11 +176,11 @@ rclone lists the bucket; each run downloads only the objects whose size or
 upload time changed ([below](#how-large-sources-fit)).
 
 1. **A key that may only read the bucket:** list and read its objects
-   (`s3:ListBucket`, `s3:GetObject`); Backups never writes to it. Hetzner's
+   (`s3:ListBucket`, `s3:GetObject`); Backup never writes to it. Hetzner's
    keys are valid for every bucket of their project, and whether Hetzner can
    limit a key to reading one bucket is not verified. A key that may also
-   write works, but then a taken-over Backups server could change the bucket.
-2. In Backups, add a source of the kind **S3 bucket**: the endpoint (e.g.
+   write works, but then a taken-over Backup server could change the bucket.
+2. In Backup, add a source of the kind **S3 bucket**: the endpoint (e.g.
    `https://fsn1.your-objectstorage.com`), the region if the provider needs
    one, the bucket's name, optionally a folder in it (only the objects under
    it), and the key. The secret key is stored encrypted and never shown
@@ -225,7 +225,7 @@ pointers only.
    source per owner. A classic token with the `repo` scope works for all
    of them, but it may also write. Tokens expire: enter a new one in the
    source before the old one does.
-2. In Backups, add a source of the kind **GitHub**, choose what to back up,
+2. In Backup, add a source of the kind **GitHub**, choose what to back up,
    and enter the token. The token is stored encrypted and never shown
    again.
    - **All active repositories of an organization:** the organization's
@@ -234,11 +234,11 @@ pointers only.
      so a new one is backed up from the next run on. Archived repositories
      are left out: a repository that is archived later leaves the next
      snapshot, and older snapshots keep it until the retention forgets
-     them. Backups follows renames within the organization and logs the
+     them. Backup follows renames within the organization and logs the
      old and new names. It keeps the old repository and wiki bundles until
      a snapshot contains their replacements, checking each separately.
      If a repository moves outside the organization, disappears or becomes
-     inaccessible, Backups keeps its last copy and issues a warning.
+     inaccessible, Backup keeps its last copy and issues a warning.
      **Test** lists these cases separately from renames.
      A new fine-grained token that waits for the
      organization's approval sees only public repositories. When the
@@ -310,20 +310,20 @@ Each run saves:
    an object, the run's log names the scope it asks for.
 
 2. Copy the key (on its page: **Show**, then **Copy**).
-3. In Backups, add a source of the kind **HubSpot** with the key as the
+3. In Backup, add a source of the kind **HubSpot** with the key as the
    access token. It is stored encrypted and never shown again.
 4. **Test** reads the account's ID and one contact.
 
 HubSpot no longer lets accounts create legacy private apps (since
-October 26, 2026); the token of an existing one works too. Backups sends
+October 26, 2026); the token of an existing one works too. Backup sends
 either as a bearer token, as HubSpot asks. When the key is rotated in
-HubSpot, save the new one in Backups before the old one expires.
+HubSpot, save the new one in Backup before the old one expires.
 
 Each run reads the whole account: the IDs of every record (HubSpot's list,
 not its search, which stops at 10,000 results), then the records in
 batches of 100 with every property, then their associations in batches of
 1,000 (HubSpot's limit), and each pair's association types. That is about
-two requests per 100 records, plus the associations. Backups sends at most
+two requests per 100 records, plus the associations. Backup sends at most
 about 9 requests a second, below the smallest limit of a service key (100
 per 10 seconds); when HubSpot answers that there are too many, every
 request waits as HubSpot asks.
@@ -381,7 +381,7 @@ in the next snapshot; earlier snapshots keep it.
    service account's client ID with the scope
    `https://www.googleapis.com/auth/gmail.readonly`. A client ID that has
    the Drive scope already gets both scopes, separated by a comma.
-3. In Backups, add a source of the kind **Gmail**: the users' addresses (one
+3. In Backup, add a source of the kind **Gmail**: the users' addresses (one
    per line) and the JSON key.
 4. **Test** signs in as each user and counts their messages.
 
@@ -395,11 +395,11 @@ with a warning.
 
 Gmail limits how fast each user's mail can be read
 ([quota](https://developers.google.com/workspace/gmail/api/guides/quotas):
-6,000 units a minute per user, 60 per message downloaded). Backups
+6,000 units a minute per user, 60 per message downloaded). Backup
 downloads the mailboxes of a source at the same time, each at most 90
 messages a minute, about 5,400 an hour: the largest mailbox sets how long a
 first backup takes, about 19 hours for 100,000 messages. That holds while
-the 8 downloads Backups runs at a time keep every mailbox at its pace; with
+the 8 downloads Backup runs at a time keep every mailbox at its pace; with
 many mailboxes or slow answers, those 8 set the time for the whole source
 (at about a second per message, 8 at a time, about 28,800 messages an
 hour). Later runs download only new messages. The worker runs one backup
@@ -434,11 +434,11 @@ connect the integration to each of its top-level pages. Each run saves:
 2. **What it sees:** in each teamspace to back up, open each top-level
    page, then **•••** → **Connections** → the integration. Its subpages and
    databases follow. A new top-level page needs the same step.
-3. In Backups, add a source of the kind **Notion** with the secret.
+3. In Backup, add a source of the kind **Notion** with the secret.
 4. **Test** shows the integration's name and whether it sees pages.
 
-Backups speaks Notion's API version `2026-12-01`. Search lists the pages and
-databases the integration sees, but not always all of them: Backups also
+Backup speaks Notion's API version `2026-12-01`. Search lists the pages and
+databases the integration sees, but not always all of them: Backup also
 lists the rows of each database and the subpages and databases in each
 page. A page whose edit time is that of the last
 snapshot is not read again, and its files are not downloaded again
@@ -506,7 +506,7 @@ file type, and check the run's log after changing the settings.
 ## How large sources fit
 
 Google Drive, S3 buckets, Personio, GitHub, HubSpot, Gmail and Notion can hold far more than
-Backups' server has room for. Their local copy (`/data/staging/<source id>`) is an
+Backup server has room for. Their local copy (`/data/staging/<source id>`) is an
 outline: every file of the last snapshot is there with its size and time,
 but empty (a sparse file that takes no room). Each run:
 
@@ -532,7 +532,7 @@ downloads everything again: a snapshot never holds an empty file in place
 of a real one. The same happens when the last snapshot is gone from the
 repository or the target changed.
 
-Downloads are not encrypted on Backups' server while a run saves them; the
+Downloads are not encrypted on Backup server while a run saves them; the
 snapshots in the bucket are.
 
 ## From the command line

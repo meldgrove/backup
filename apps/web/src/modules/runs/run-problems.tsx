@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { CircleX, TriangleAlert } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@meldgrove/ui/alert";
-import type { Run } from "@backups/shared/api/runs";
+import type { Run } from "@backup/shared/api/runs";
 import { useT } from "@/i18n";
 import { messages } from "./messages";
 

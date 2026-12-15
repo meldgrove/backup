@@ -47,7 +47,7 @@ export const appIcons = {
       </g>
     </svg>
   ),
-  backups: (
+  backup: (
     <svg aria-hidden="true" data-app-tile="" viewBox="0 0 32 32" className="size-full! [.bg-primary:has(>&)]:bg-transparent!">
       <path fill="#737373" d="M9.3 0H28.5A3.5 3.5 0 0 1 32 3.5V22.7A9.3 9.3 0 0 1 22.7 32H3.5A3.5 3.5 0 0 1 0 28.5V9.3A9.3 9.3 0 0 1 9.3 0Z" />
       <g fill="#FFFFFF" transform="translate(4 4)">

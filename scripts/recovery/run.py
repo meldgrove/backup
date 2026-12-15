@@ -27,7 +27,7 @@ ENV = {key: os.environ[key] for key in ("HOME", "PATH")}
 ENV["COMPOSE_DISABLE_ENV_FILE"] = "1"
 # Never inherit the operator's active Docker context (potentially remote).
 ENV["DOCKER_HOST"] = "unix:///var/run/docker.sock"
-for app in (*APPS, "backups"):
+for app in (*APPS, "backup"):
     prefix = app.upper()
     ENV[prefix + "_IMAGE"] = os.environ[prefix + "_IMAGE"]
     ENV[prefix + "_KEY"] = base64.b64encode(secrets.token_bytes(32)).decode()
@@ -89,7 +89,7 @@ def sql(db, query):
 
 def cli(*command, body=None):
     data = b"" if body is None else json.dumps(body).encode()
-    return execute("backups", "node", "apps/server/dist/cli.mjs", *command, data=data).decode()
+    return execute("backup", "node", "apps/server/dist/cli.mjs", *command, data=data).decode()
 
 
 def probe(app, phase, proof=None):
@@ -162,14 +162,14 @@ def map_hub():
     return subjects["old-alex"]["id"]
 
 
-def map_backups():
-    require(json.loads(cli("staff", "status"))["mode"] == "locked", "Expected locked Backups")
+def map_backup():
+    require(json.loads(cli("staff", "status"))["mode"] == "locked", "Expected locked Backup")
     mapping = {
         "policy": LOCAL_POLICY,
         "admins": [{"subject": "alex", "email": "alex@example.org"}],
     }
     plan = json.loads(cli("staff", "plan", body=mapping))
-    require(plan["admins"] == ["new"] and not plan["unassigned"], "Unexpected Backups mapping")
+    require(plan["admins"] == ["new"] and not plan["unassigned"], "Unexpected Backup mapping")
     result = json.loads(cli("staff", "apply", "--review", plan["review"], body=mapping))
     status = json.loads(cli("staff", "status"))
     require(
@@ -177,7 +177,7 @@ def map_backups():
         and status["configured"]
         and status["mode"] == "local"
         and len(status["people"]) == 1,
-        "Backups mapping not applied",
+        "Backup mapping not applied",
     )
     return status["people"][0]["id"]
 
@@ -222,11 +222,11 @@ def prepare():
     sql("hub-db", "CREATE EXTENSION IF NOT EXISTS vector")
     once("create-bucket")
     once("hub", "node", "--input-type=module", "-", data=(HERE / "legacy-hub.mjs").read_bytes())
-    for app in ("backups", *APPS):
+    for app in ("backup", *APPS):
         once(app, "migrate")
     hub_owner = map_hub()
-    up("backups", *APPS)
-    administrator = map_backups()
+    up("backup", *APPS)
+    administrator = map_backup()
     cli(
         "settings",
         "apply",
@@ -287,8 +287,8 @@ def prepare():
         kit["AWS_SECRET_ACCESS_KEY"] == ENV["S3_SECRET"], "Recovery kit missing bucket credentials"
     )
     cli("target", "confirm-recovery-kit")
-    catalog_proof = probe("backups", "seed")
-    require(catalog_proof["owner"] == administrator, "Unexpected Backups administrator")
+    catalog_proof = probe("backup", "seed")
+    require(catalog_proof["owner"] == administrator, "Unexpected Backup administrator")
     return fixtures, kit, catalog_proof
 
 
@@ -616,7 +616,7 @@ def kit_values(text):
 
 def prove_catalog(kit, proof):
     # The catalogue has its own encryption key. Read a protected copy without
-    # either application, the original Backups server or its database running.
+    # either application, the original Backup server or its database running.
     up("catalog-new")
     dump = restic(kit, "dump", "--tag", "source:self", "latest", "/backups.dump")
     execute(
@@ -632,30 +632,30 @@ def prove_catalog(kit, proof):
         data=dump,
     )
     # Recovery itself stays possible before sign-in or web access is available.
-    output = once("backups-new", "cli", "target", "recovery-kit")
+    output = once("backup-new", "cli", "target", "recovery-kit")
     require(kit_values(output.decode()) == kit, "Restored catalogue cannot open its repository")
     require(
         sql("catalog-new", "SELECT count(*) FROM runs WHERE status='succeeded'") == "2",
         "The restored catalogue does not contain both application snapshots",
     )
-    up("backups-new")
-    require(probe("backups", "signature", proof)["verified"], "Lost Backups signing key")
+    up("backup-new")
+    require(probe("backup", "signature", proof)["verified"], "Lost Backup signing key")
     sql("catalog-new", "DELETE FROM sessions")
-    require(probe("backups", "verify", proof)["verified"], "Restored administrator check failed")
-    compose("stop", "-t", "5", "backups-new", "catalog-new")
+    require(probe("backup", "verify", proof)["verified"], "Restored administrator check failed")
+    compose("stop", "-t", "5", "backup-new", "catalog-new")
 
 
 def main():
     fixtures, kit, catalog_proof = prepare()
-    # Quiesce both installations. The read-only agents and Backups remain online.
+    # Quiesce both installations. The read-only agents and Backup remain online.
     compose("stop", "-t", "5", *APPS)
     for app, fixture in fixtures.items():
         print(f"Backing up {app} through its agent", file=sys.stderr, flush=True)
         fixture["state"] = state(app, app + "-db")
         fixture["snapshot"] = backup(app, fixture)
-    compose("stop", "-t", "5", "backups")
+    compose("stop", "-t", "5", "backup")
     catalog = execute("catalog", "pg_dump", "--format=custom", "--compress=0", "-U", "app", "app")
-    for key in ["BACKUPS_AUTH", "BACKUPS_KEY", "S3_SECRET", "OIDC_SECRET"]:
+    for key in ["BACKUP_AUTH", "BACKUP_KEY", "S3_SECRET", "OIDC_SECRET"]:
         require(ENV[key].encode() not in catalog, "Plaintext secret in catalogue")
     require(kit["RESTIC_PASSWORD"].encode() not in catalog, "Unencrypted repository password")
     restic(
@@ -669,12 +669,12 @@ def main():
         data=catalog,
     )
     compose("stop", "-t", "5", "catalog")
-    # Neither the source apps nor the Backups catalogue are needed from here.
+    # Neither the source apps nor the Backup catalogue are needed from here.
     restic(kit, "check", "--read-data")
     print("Recovering encrypted catalogue settings independently", file=sys.stderr, flush=True)
     prove_catalog(kit, catalog_proof)
     evidence = {
-        "backups": ENV["BACKUPS_IMAGE"],
+        "backup": ENV["BACKUP_IMAGE"],
         "catalogue": "restored",
         "catalogueAccess": [
             "offline recovery kit",

@@ -26,7 +26,7 @@ import {
   type Source,
   type SourceRead,
   type SourceTest,
-} from "@backups/shared/api/sources";
+} from "@backup/shared/api/sources";
 import { Detail, Details } from "@/components/detail";
 import { Page, PageHeader } from "@meldgrove/ui/page";
 import { SourceStatusBadge } from "@/components/status";

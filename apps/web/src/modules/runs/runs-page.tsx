@@ -5,7 +5,7 @@ import { Field, FieldLabel } from "@meldgrove/ui/field";
 import { NativeSelect, NativeSelectOption } from "@meldgrove/ui/native-select";
 import { Pager } from "@meldgrove/ui/pager";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
-import { runKindSchema, type RunKind } from "@backups/shared/api/runs";
+import { runKindSchema, type RunKind } from "@backup/shared/api/runs";
 import { Page, PageHeader } from "@meldgrove/ui/page";
 import { useT } from "@/i18n";
 import { sourcesQuery } from "@/modules/sources/api";

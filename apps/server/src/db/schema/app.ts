@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { boolean, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
-import type { RetentionInput, Schedule } from "@backups/shared/api/schedule";
-import type { RunStats } from "@backups/shared/api/runs";
+import type { RetentionInput, Schedule } from "@backup/shared/api/schedule";
+import type { RunStats } from "@backup/shared/api/runs";
 import { users } from "./auth";
 
 /** What the agent of an app source reported at its last poll. */

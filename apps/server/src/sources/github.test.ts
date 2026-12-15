@@ -92,7 +92,7 @@ const outlineOf = (repositories: string[], extra: Partial<GithubEndpoints> = {})
 let tools: string;
 
 beforeAll(async () => {
-  base = await mkdtemp(path.join(os.tmpdir(), "backups-github-"));
+  base = await mkdtemp(path.join(os.tmpdir(), "backup-github-"));
   work = path.join(base, "work");
   await mkdir(work, { recursive: true });
   await repository("acme/site", async (directory) => {
@@ -117,7 +117,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  root = await mkdtemp(path.join(os.tmpdir(), "backups-github-copy-"));
+  root = await mkdtemp(path.join(os.tmpdir(), "backup-github-copy-"));
   vi.mocked(spawn).mockClear();
 });
 

@@ -5,8 +5,8 @@ import {
   type HOURLY_STEPS,
   type Retention,
   type Schedule,
-} from "@backups/shared/api/schedule";
-import type { DriveScope, Skip, Source, SourceInput, SourceKind } from "@backups/shared/api/sources";
+} from "@backup/shared/api/schedule";
+import type { DriveScope, Skip, Source, SourceInput, SourceKind } from "@backup/shared/api/sources";
 
 /*
  * The source form's values (text fields stay strings) and the API input

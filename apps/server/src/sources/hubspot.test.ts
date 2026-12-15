@@ -319,7 +319,7 @@ describe("the HubSpot export", () => {
       config: {},
       secrets: { accessToken: encryptSecret("pat-eu1-token") },
     } as unknown as SourceRow;
-    root = await mkdtemp(path.join(os.tmpdir(), "backups-hubspot-"));
+    root = await mkdtemp(path.join(os.tmpdir(), "backup-hubspot-"));
     waits.length = 0;
   });
   afterEach(async () => {

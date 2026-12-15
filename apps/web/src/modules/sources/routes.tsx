@@ -1,6 +1,6 @@
 import { createRoute, type AnyRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { sourceKindSchema } from "@backups/shared/api/sources";
+import { sourceKindSchema } from "@backup/shared/api/sources";
 import { appRoute, requireSuperadmin } from "@/routes/app";
 import { EditSourcePage, NewSourcePage } from "./source-form-page";
 import { SourcePage } from "./source-page";

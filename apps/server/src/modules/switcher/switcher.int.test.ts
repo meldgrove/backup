@@ -1,13 +1,13 @@
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { getPool } from "../../db/client";
 import { resetDatabase } from "../../test/helpers";
 import { switcher } from "./service";
 
 const config = {
-  app: "backups",
+  app: "backup",
   hub: "https://hub.example.invalid",
-  origin: "https://backups.example.invalid",
+  origin: "https://backup.example.invalid",
   issuer: "https://login.example.invalid",
   key: randomBytes(32).toString("base64url"),
 };
@@ -51,6 +51,7 @@ it("binds a one-time offer to the same current superadmin, issuer and installati
   expect(await receive(connect)).toBeNull();
   const linked = await receive(connect);
   expect(confirm).toHaveBeenCalledTimes(2);
+  expect(linked?.app).toBe("backups");
   if (!linked?.token) throw new Error("Missing pairing");
   expect(await receive(connect)).toBeNull();
   expect(JSON.stringify((await db.query("select * from switcher_pairs")).rows)).not.toContain(linked.token);
@@ -66,6 +67,33 @@ it("binds a one-time offer to the same current superadmin, issuer and installati
   expect(await links.change(member, { action: "disconnect" })).toBeNull();
   expect(await links.change(admin, { action: "disconnect" })).toEqual({ action: "disconnect" });
   expect(await receive({ action: "check", token: linked.token, identity: member })).toBeNull();
+});
+it("keeps an existing v2 link and excludes both spellings of the current app", async () => {
+  const { origin, hub, issuer, key } = config;
+  const salt = randomBytes(32).toString("base64url");
+  await db.query("INSERT INTO switcher_pairs(id,origin,peer,issuer,proof) VALUES ('hub',$1,$2,$3,$4)", [
+    origin,
+    hub,
+    issuer,
+    salt,
+  ]);
+  const token = createHmac("sha256", key)
+    .update(JSON.stringify(["switcher-v2", "backups", origin, hub, issuer, "token", salt]))
+    .digest("base64url");
+  expect(await receive({ action: "check", token, identity: admin })).toEqual({ ok: true });
+  const hubLink = { id: "hub", name: "Hub", origin: hub };
+  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+    const request = JSON.parse(String(init.body));
+    if (request.app !== "backups" || request.token !== token) return new Response(null, { status: 403 });
+    return Response.json({
+      applications: [
+        hubLink,
+        { id: "backups", name: "Backups", origin: "https://old.example.invalid" },
+        { id: "backup", name: "Backup", origin: "https://new.example.invalid" },
+      ],
+    });
+  });
+  expect(await links.list(admin)).toEqual([hubLink]);
 });
 it("refuses expired codes and invalidates outstanding offers on removal", async () => {
   const cmd = { action: "offer" };

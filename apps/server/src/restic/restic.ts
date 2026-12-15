@@ -3,8 +3,8 @@ import { once } from "node:events";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import type { Readable } from "node:stream";
-import type { Retention } from "@backups/shared/api/schedule";
-import type { RunStats } from "@backups/shared/api/runs";
+import type { Retention } from "@backup/shared/api/schedule";
+import type { RunStats } from "@backup/shared/api/runs";
 import { config } from "../config";
 import { logger } from "../logger";
 
@@ -30,7 +30,7 @@ export type Repository = {
  * Keep new snapshots independent of container names. Older snapshots may
  * have another host, so retention groups by source tag alone.
  */
-export const SNAPSHOT_HOST = "meldgrove-backups";
+export const SNAPSHOT_HOST = "meldgrove-backup";
 
 export const sourceTag = (sourceId: string) => `source:${sourceId}`;
 /**

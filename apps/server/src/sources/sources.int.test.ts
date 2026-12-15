@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_RETENTION } from "@backups/shared/api/schedule";
+import { DEFAULT_RETENTION } from "@backup/shared/api/schedule";
 import { getDb } from "../db/client";
 import { sources } from "../db/schema";
 import { backupOutlineDirectory, listSnapshots, sourceTag } from "../restic/restic";
@@ -346,7 +346,7 @@ describe("sources", () => {
       body: { kind: "app", name: "Forget", schedule, retention: DEFAULT_RETENTION },
     });
     const repository = await openRepository(getDb());
-    const directory = await mkdtemp(path.join(os.tmpdir(), "backups-source-"));
+    const directory = await mkdtemp(path.join(os.tmpdir(), "backup-source-"));
     await writeFile(path.join(directory, "a.txt"), "hello");
     for (const id of [keep.body.source.id, forget.body.source.id]) {
       await backupOutlineDirectory(repository, {

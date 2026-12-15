@@ -18,7 +18,7 @@ export const messages = defineMessages({
     username: "Username",
     password: "Password",
     from: "From",
-    fromHint: "The sender's address, e.g. backups@example.org.",
+    fromHint: "The sender's address, e.g. backup@example.org.",
     recipients: "Recipients",
     recipientsHint: "One email address per line.",
     recovery: "Also alert when a source is back to normal",

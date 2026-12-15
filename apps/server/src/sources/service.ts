@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { AGENT_TOKEN_PREFIX } from "@backups/shared/api/agent";
+import { AGENT_TOKEN_PREFIX } from "@backup/shared/api/agent";
 import type {
   DriveConfig,
   GithubConfig,
@@ -10,9 +10,9 @@ import type {
   Source,
   SourceRead,
   SourceKind,
-} from "@backups/shared/api/sources";
-import type { RunStatus } from "@backups/shared/api/runs";
-import { retentionOf } from "@backups/shared/api/schedule";
+} from "@backup/shared/api/sources";
+import type { RunStatus } from "@backup/shared/api/runs";
+import { retentionOf } from "@backup/shared/api/schedule";
 import { config } from "../config";
 import type { DbOrTx } from "../db/client";
 import { runs, sources } from "../db/schema";

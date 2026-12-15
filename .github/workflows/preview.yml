@@ -31,12 +31,12 @@ jobs:
       id-token: write # sign the attestation
       attestations: write
       artifact-metadata: write
-    uses: meldgrove/.github/.github/workflows/release.yml@2ef9a63e0607eda4dc80504732a61c05f3b372e8
+    uses: meldgrove/.github/.github/workflows/release.yml@718f5dbeddaad73856e3d51b0707997bb673526a
     with:
       preview: true
       revision: ${{ github.event.workflow_run.head_sha }}
-      image: ghcr.io/meldgrove/backups
+      image: ghcr.io/meldgrove/backup
       license: AGPL-3.0-only
       upgrade_doc: docs/deployment.md#upgrades
-      title: Meldgrove Backups
-      description: "Self-hosted backups of what an organization cannot lose: every Meldgrove app (through its backup agent), Google Drive, Gmail, Personio, S3 buckets, GitHub, HubSpot and Notion, encrypted and deduplicated with restic into S3-compatible storage such as Hetzner Object Storage. Dashboard, schedules, retention, alerts and a recovery kit."
+      title: Meldgrove Backup
+      description: "Self-hosted backup of what an organization cannot lose: every Meldgrove app (through its backup agent), Google Drive, Gmail, Personio, S3 buckets, GitHub, HubSpot and Notion, encrypted and deduplicated with restic into S3-compatible storage such as Hetzner Object Storage. Dashboard, schedules, retention, alerts and a recovery kit."

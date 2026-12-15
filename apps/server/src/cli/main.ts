@@ -12,11 +12,11 @@ import { maintenance, target, targetCommand } from "./target";
 export const SETTINGS: Setting[] = [target, maintenance, sources, notifications];
 
 const DOCS =
-  "https://github.com/meldgrove/backups/blob/main/docs/deployment.md#settings-from-the-command-line";
+  "https://github.com/meldgrove/backup/blob/main/docs/deployment.md#settings-from-the-command-line";
 
 function help(): string {
   const width = Math.max(...SETTINGS.map((setting) => setting.name.length));
-  return `Meldgrove Backups: the operator command. On a server with compose.yaml:
+  return `Meldgrove Backup: the operator command. On a server with compose.yaml:
   docker compose run --rm -T migrate cli <command>
 In a terminal of the app's container (Coolify): cli <command>
 

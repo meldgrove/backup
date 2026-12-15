@@ -1,6 +1,6 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
-import type { Run } from "@backups/shared/api/runs";
-import type { Target, TargetInput } from "@backups/shared/api/target";
+import type { Run } from "@backup/shared/api/runs";
+import type { Target, TargetInput } from "@backup/shared/api/target";
 import { api, apiUrl } from "@/lib/api";
 import { useRefreshRuns } from "@/modules/runs/api";
 

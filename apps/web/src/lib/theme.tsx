@@ -9,7 +9,7 @@ const ThemeContext = createContext<ThemeState>({
   resolved: "light",
   setTheme: () => undefined,
 });
-const STORAGE_KEY = "backups.theme";
+const STORAGE_KEY = "backup.theme";
 
 function systemTheme(): "light" | "dark" {
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
@@ -17,7 +17,7 @@ function systemTheme(): "light" | "dark" {
 
 function storedTheme(): Theme {
   try {
-    const value = localStorage.getItem(STORAGE_KEY);
+    const value = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem("backups.theme");
     return value === "light" || value === "dark" ? value : "system";
   } catch {
     return "system";

@@ -25,7 +25,7 @@ const menu = z.strictObject({
   applications: z
     .array(
       z.strictObject({
-        id: z.enum(["hub", "crm", "event", "helpdesk", "iam", "backups"]),
+        id: z.enum(["hub", "crm", "event", "helpdesk", "iam", "backup", "backups"]),
         name: z.string().min(1).max(64),
         origin: originSchema,
       }),
@@ -40,6 +40,9 @@ type Access = (person: Identity) => Promise<"superadmin" | "user" | null>;
 // a random salt. Neither staff sessions nor data-access tokens cross the link.
 export function switcher(db: Pool, settings: Settings, access: Access) {
   const { app, origin, hub, issuer } = settings;
+  // Version 2 uses this identifier both on the wire and in the HMAC.
+  // Changing it would invalidate existing links and break older Hub servers.
+  const wireApp = "backups";
   const enabled =
     !!issuer &&
     !!hub &&
@@ -49,7 +52,7 @@ export function switcher(db: Pool, settings: Settings, access: Access) {
   const binding = [origin, hub, issuer];
   function derive(...parts: string[]) {
     return createHmac("sha256", settings.key)
-      .update(JSON.stringify(["switcher-v2", app, ...binding, ...parts]))
+      .update(JSON.stringify(["switcher-v2", wireApp, ...binding, ...parts]))
       .digest("base64url");
   }
   async function current() {
@@ -75,7 +78,7 @@ export function switcher(db: Pool, settings: Settings, access: Access) {
           "x-meldgrove-origin": origin,
           "x-meldgrove-destination": hub,
         },
-        body: JSON.stringify({ ...body, app }),
+        body: JSON.stringify({ ...body, app: wireApp }),
       });
       if (response.ok && response.headers.get("content-type")?.startsWith("application/json"))
         return await response.json();
@@ -90,7 +93,11 @@ export function switcher(db: Pool, settings: Settings, access: Access) {
     const reply = menu.safeParse(await send({ action: "list", token, identity: person }));
     if (!reply.success || token !== (await current())?.token || !(await access(person))) return [];
     return reply.data.applications.filter(
-      (link) => link.id !== app && link.origin !== origin && (link.id !== "hub" || link.origin === hub),
+      (link) =>
+        link.id !== app &&
+        link.id !== wireApp &&
+        link.origin !== origin &&
+        (link.id !== "hub" || link.origin === hub),
     );
   }
   async function status() {
@@ -153,7 +160,7 @@ export function switcher(db: Pool, settings: Settings, access: Access) {
          ON CONFLICT(id) DO UPDATE SET origin=$1,peer=$2,issuer=$3,proof=$5`,
         [...binding, proof, salt],
       );
-      return linked.rowCount ? { app, token: derive("token", salt) } : null;
+      return linked.rowCount ? { app: wireApp, token: derive("token", salt) } : null;
     }
     const saved = await current();
     const token = saved?.token;

@@ -237,7 +237,7 @@ describe("source form", () => {
     const { router } = renderPage(<EditSourcePage id={IDS.drive} />);
     expect(
       await screen.findByText(
-        "A key is stored (backups@project.iam.gserviceaccount.com). Paste a new key to replace it.",
+        "A key is stored (backup@project.iam.gserviceaccount.com). Paste a new key to replace it.",
       ),
     ).toBeVisible();
     expect(screen.getByText("112233445566778899")).toBeVisible();
@@ -655,7 +655,7 @@ describe("source form", () => {
     expect(await screen.findByLabelText("Mailboxes")).toHaveValue("ada@example.org\ngrace@example.org");
     expect(
       screen.getByText(
-        "A key is stored (backups@project.iam.gserviceaccount.com). Paste a new key to replace it.",
+        "A key is stored (backup@project.iam.gserviceaccount.com). Paste a new key to replace it.",
       ),
     ).toBeVisible();
     expect(screen.getByText("112233445566778899")).toBeVisible();

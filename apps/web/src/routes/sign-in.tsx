@@ -21,7 +21,7 @@ const messages = defineMessages({
     signInSso: "Sign in",
     noAccess: "This account has no access. Only admins of this app can sign in.",
     failed: "Sign-in failed. Try again.",
-    logout: "Signed out of Backups. Sign out of IAM too before leaving this browser.",
+    logout: "Signed out of Backup. Sign out of IAM too before leaving this browser.",
     verify: "Verify your passkey, then choose the download again.",
   },
 });
@@ -67,7 +67,7 @@ function SignInPage() {
 
   return (
     <SignInLayout
-      app={{ name: config?.appName || DEFAULT_APP_NAME, icon: appIcons.backups }}
+      app={{ name: config?.appName || DEFAULT_APP_NAME, icon: appIcons.backup }}
       tagline={t("description")}
       repositoryUrl={REPOSITORY_URL}
     >

@@ -1,10 +1,10 @@
 # Architecture
 
-How Meldgrove Backups works inside. Rules for changing it are in
+How Meldgrove Backup works inside. Rules for changing it are in
 `AGENTS.md`.
 
 ```text
-app server(s)                                   Meldgrove Backups
+app server(s)                                   Meldgrove Backup
 ┌ app · postgres · volumes ┐                    ┌ web ── agents' uploads ──┐
 │ backup-agent ────────────┼── HTTPS (out) ────►│        restic backup ────┼──► S3 bucket
 └──────────────────────────┘                    │ worker: schedules        │    (restic repository:
@@ -22,7 +22,7 @@ Notion API ◄──── fetch (read-only) ───────────�
 
 Everything goes into one restic repository in the target bucket. Each
 source's snapshots carry the tag `source:<source id>` (this app's own
-database: `source:self`) and the host `meldgrove-backups`; retention groups
+database: `source:self`) and the host `meldgrove-backup`; retention groups
 snapshots by tag, including those from previous hosts. restic encrypts (AES-256), deduplicates (content-defined
 chunks, also across sources), compresses, and checks the repository.
 

@@ -1,5 +1,5 @@
 {
-  "name": "backups",
+  "name": "backup",
   "version": "0.0.0",
   "license": "AGPL-3.0-only",
   "private": true,
@@ -13,20 +13,20 @@
     "apps/*"
   ],
   "scripts": {
-    "dev": "npm run dev --workspace @backups/server & npm run dev --workspace @backups/web & wait",
-    "dev:server": "npm run dev --workspace @backups/server",
-    "dev:web": "npm run dev --workspace @backups/web",
-    "build": "npm run build --workspace @backups/web && npm run build --workspace @backups/server",
-    "start": "npm run start --workspace @backups/server",
+    "dev": "npm run dev --workspace @backup/server & npm run dev --workspace @backup/web & wait",
+    "dev:server": "npm run dev --workspace @backup/server",
+    "dev:web": "npm run dev --workspace @backup/web",
+    "build": "npm run build --workspace @backup/web && npm run build --workspace @backup/server",
+    "start": "npm run start --workspace @backup/server",
     "lint": "eslint . --max-warnings=0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
-    "test:integration": "npm run test:integration --workspace @backups/server",
-    "db:generate": "npm run db:generate --workspace @backups/server",
-    "db:migrate": "npm run db:migrate --workspace @backups/server",
-    "cli": "npm run --silent cli --workspace @backups/server --"
+    "test:integration": "npm run test:integration --workspace @backup/server",
+    "db:generate": "npm run db:generate --workspace @backup/server",
+    "db:migrate": "npm run db:migrate --workspace @backup/server",
+    "cli": "npm run --silent cli --workspace @backup/server --"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

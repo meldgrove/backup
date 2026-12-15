@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@meldgrove/ui/table";
-import { SOURCE_KIND_LABELS, type SourceRead } from "@backups/shared/api/sources";
+import { SOURCE_KIND_LABELS, type SourceRead } from "@backup/shared/api/sources";
 import { SourceStatusBadge } from "@/components/status";
 import { When } from "@/components/when";
 import { useT } from "@/i18n";

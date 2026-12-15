@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 import { Badge } from "@meldgrove/ui/badge";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { cn } from "@meldgrove/ui/utils";
-import type { RunStatus } from "@backups/shared/api/runs";
-import type { SourceKind, SourceStatus } from "@backups/shared/api/sources";
+import type { RunStatus } from "@backup/shared/api/runs";
+import type { SourceKind, SourceStatus } from "@backup/shared/api/sources";
 import { defineMessages, useT } from "@/i18n";
 
 export const statusMessages = defineMessages({

@@ -1,5 +1,5 @@
-import type { Target } from "@backups/shared/api/target";
-import { maintenanceInputSchema, targetConnectSchema, targetInputSchema } from "@backups/shared/api/target";
+import type { Target } from "@backup/shared/api/target";
+import { maintenanceInputSchema, targetConnectSchema, targetInputSchema } from "@backup/shared/api/target";
 import { operator } from "../auth/principal";
 import { config } from "../config";
 import { readSetting } from "../core/settings";

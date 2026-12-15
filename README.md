@@ -1,4 +1,4 @@
-# Meldgrove Backups
+# Meldgrove Backup
 
 Self-hosted backups of what an organization cannot lose: the database and
 files of every Meldgrove app, Google Drive, Personio, S3 buckets, GitHub,
@@ -59,12 +59,15 @@ backup agent is a Go program with an image of its own.
 
 ## Install on Linux
 
-From a trusted release checkout on a new Docker server with systemd,
-follow the [guided installation](docs/deployment.md#guided-installation).
-It configures the app and verifies automatic Stable updates.
+For stable 0.3.0, use the [manual setup](https://github.com/meldgrove/backup/blob/v0.3.0/docs/deployment.md#setup).
+To move an existing installation, follow the [rename instructions](docs/deployment.md#moving-from-meldgrove-backups).
+
+On a new Docker server with systemd, a checkout of `main` also supports
+[guided installation](docs/deployment.md#guided-installation) with its
+matching signed build.
 
 ```sh
-sudo ./meldgrove install backups
+sudo ./meldgrove install backup
 ```
 
 ## Documentation

@@ -1,8 +1,8 @@
 # Hub and CRM recovery drill
 
 This exercise backs up two disposable installations through the real backup
-agent and Backups web server. It restores them separately while the source
-apps and Backups are offline. Run it before rolling out a change to an app's
+agent and Backup web server. It restores them separately while the source
+apps and Backup are offline. Run it before rolling out a change to an app's
 schema, storage, encryption, sign-in or backup agent. Repeat the checks on a
 protected copy of each actual installation before relying on its backups.
 
@@ -26,15 +26,15 @@ the same entrypoints as their release images. All three builds must support
 reviewed staff identities. Hub and CRM need their app switch migrations.
 Hub also needs its Projects migration history. The example assumes
 neighboring Git checkouts of
-Backups, Hub and CRM. Run it from the Backups checkout.
+Backup, Hub and CRM. Run it from the Backup checkout.
 Build one image at a time.
 
 ```sh
-export BACKUPS_IMAGE="backups-drill:$(git rev-parse --short=12 HEAD)"
+export BACKUP_IMAGE="backup-drill:$(git rev-parse --short=12 HEAD)"
 export HUB_IMAGE="hub-drill:$(git -C ../hub rev-parse --short=12 HEAD)"
 export CRM_IMAGE="crm-drill:$(git -C ../crm rev-parse --short=12 HEAD)"
 export AGENT_IMAGE=ghcr.io/meldgrove/backup-agent:0.1
-docker build -t "$BACKUPS_IMAGE" .
+docker build -t "$BACKUP_IMAGE" .
 docker build -t "$HUB_IMAGE" ../hub
 docker build -t "$CRM_IMAGE" ../crm
 for image in "$AGENT_IMAGE" postgres:18 pgvector/pgvector:pg18 \
@@ -61,12 +61,12 @@ at a production Docker context or copy any real credentials into it.
 
 ## What the drill proves
 
-- Backups starts with sign-in locked. A reviewed local assignment grants
+- Backup starts with sign-in locked. A reviewed local assignment grants
   one administrator access. The drill recovers the catalogue and its
   encrypted storage settings using the offline recovery kit before
   starting the restored web server. The same administrator can then sign
   in and see both sources. A different subject cannot. The restored
-  Backups server and database stop before either app is restored.
+  Backup server and database stop before either app is restored.
 - The drill applies Hub's migrations up to the last version with Projects. It
   seeds two staff identities and a private inbox task, then runs the full
   upgrade. The operator commands `people inventory` and `people map` move
@@ -91,10 +91,10 @@ at a production Docker context or copy any real credentials into it.
   cause a visible startup failure. CRM redacts the configuration details.
 - With both apps stopped, each agent must receive HTTP 401 for a random
   token. With the correct token each agent must identify its own source.
-  Backups must report success without warnings. The drill checks
+  Backup must report success without warnings. The drill checks
   the recovery kit with `restic check --read-data`. It takes a separate
   catalogue dump with `pg_dump` and restic, restores it without the original
-  Backups server and verifies its encrypted target configuration.
+  Backup server and verifies its encrypted target configuration.
 - A clean PostgreSQL instance and a new Hub volume receive the exact
   snapshot selected by source tag and run ID. The drill compares database
   versions, extensions, migration records, selected row counts and contents,
@@ -118,7 +118,7 @@ the procedure. Measure downtime and data loss again at deployment scale.
 
 ## Example result
 
-The 12.12.2026 drill passed with local application builds from Backups
+The 12.12.2026 drill passed with local application builds from Backup
 `99bc571e2b15`, Hub `8de2f5fdb280` and CRM `0a675a908bb8`. It used Node.js
 26.13.1, backup agent 0.1.2, restic 0.19.1, PostgreSQL 18.7 and PL/pgSQL 1.0.
 The separate catalogue restore recovered the encrypted storage settings,
@@ -150,10 +150,10 @@ scale.
    ownership and expected file hashes. Include Hub's `files` volume, any
    installed pgvector extension, its private `hub_retired_work` archive
    if present, and CRM's Graphile Worker schema. Record
-   the source tag and who can retrieve the recovery kit. Keep the Backups
+   the source tag and who can retrieve the recovery kit. Keep the Backup
    catalogue snapshot, its own `ENCRYPTION_KEY` and an offline recovery kit
-   available even after losing the Backups server. Store the reviewed
-   [Backups administrator mapping](configuration.md#review-and-assign-administrators)
+   available even after losing the Backup server. Store the reviewed
+   [Backup administrator mapping](configuration.md#review-and-assign-administrators)
    separately and verify it against the current provider before restoring
    administrator access.
 2. **Protect the keys separately.** Keep each app's `AUTH_SECRET`,

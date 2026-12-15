@@ -6,7 +6,7 @@ import {
   agentPollSchema,
   agentProgressSchema,
   AGENT_TOKEN,
-} from "@backups/shared/api/agent";
+} from "@backup/shared/api/agent";
 import { getDb } from "../db/client";
 import type { AppEnv } from "../http/env";
 import { AppError, badRequest, unauthorized } from "../http/errors";

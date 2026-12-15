@@ -1,5 +1,5 @@
 import { AwsClient } from "aws4fetch";
-import type { BucketProtection } from "@backups/shared/api/target";
+import type { BucketProtection } from "@backup/shared/api/target";
 
 /*
  * What the bucket's own settings protect, read with three S3 calls:

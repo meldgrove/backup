@@ -335,7 +335,7 @@ const PHOTO = `pages/${A}/files/${IMAGE}-photo 1.png`;
 
 describe("the Notion source", () => {
   beforeEach(async () => {
-    root = await mkdtemp(path.join(os.tmpdir(), "backups-notion-"));
+    root = await mkdtemp(path.join(os.tmpdir(), "backup-notion-"));
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });

@@ -156,8 +156,8 @@ describe("redactErrorReport", () => {
 describe("scrubbing addresses", async () => {
   const { scrubPath, scrubSpan, scrubText } = await import("./error-reports");
   it("keeps route patterns only", () => {
-    expect(scrubPath("https://backups.example.org/sources/11111111-1111-4111-8111-111111111111?x=1")).toBe(
-      "https://backups.example.org/sources/:id",
+    expect(scrubPath("https://backup.example.org/sources/11111111-1111-4111-8111-111111111111?x=1")).toBe(
+      "https://backup.example.org/sources/:id",
     );
     expect(
       scrubPath("/api/v1/sources/11111111-1111-4111-8111-111111111111/snapshots/0a1b2c3d/download"),
@@ -171,7 +171,7 @@ describe("scrubbing addresses", async () => {
     const span = scrubSpan({
       name: "GET /api/v1/runs?sourceId=x",
       attributes: {
-        "url.full": "https://backups.example.org/runs/11111111-1111-4111-8111-111111111111",
+        "url.full": "https://backup.example.org/runs/11111111-1111-4111-8111-111111111111",
         "url.path": { value: "/runs/11111111-1111-4111-8111-111111111111", type: "string" },
         "url.query": "?q=x",
         "http.method": "GET",
@@ -180,7 +180,7 @@ describe("scrubbing addresses", async () => {
     expect(span).toEqual({
       name: "GET /api/v1/runs",
       attributes: {
-        "url.full": "https://backups.example.org/runs/:id",
+        "url.full": "https://backup.example.org/runs/:id",
         "url.path": { value: "/runs/:id", type: "string" },
         "http.method": "GET",
       },

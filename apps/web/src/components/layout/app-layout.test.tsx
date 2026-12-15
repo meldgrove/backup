@@ -3,7 +3,7 @@ import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Me } from "@backups/shared/api/users";
+import type { Me } from "@backup/shared/api/users";
 import { createAppRouter } from "@/router";
 import { appSource, IDS, run } from "@/test-fixtures";
 import { stubApi } from "@/test-utils";
@@ -50,7 +50,7 @@ describe("app frame", () => {
         .getAllByRole("link")
         .map((link) => link.textContent),
     ).toEqual(["Dashboard", "Sources", "Runs"]);
-    expect(screen.getByRole("link", { name: "Backups" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "Backup" })).toHaveAttribute("href", "/");
     expect(screen.queryByRole("link", { name: /Edit/ })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Back up now/ })).toBeInTheDocument();
   });
@@ -107,7 +107,7 @@ describe("app frame", () => {
     expect(screen.getByRole("switch", { name: /single letters/ })).toBeChecked();
     expect(screen.getByRole("link", { name: /Meldgrove/ })).toHaveAttribute(
       "href",
-      "https://github.com/meldgrove/backups",
+      "https://github.com/meldgrove/backup",
     );
     const crumbs = screen.getByRole("navigation", { name: "Breadcrumbs" });
     expect(within(crumbs).getByText("My settings")).toBeInTheDocument();

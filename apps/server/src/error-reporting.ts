@@ -9,9 +9,9 @@ import type { AppEnv } from "./http/env";
  * requests, and check-ins of the scheduled jobs.
  */
 
-/** The release in reports: SENTRY_RELEASE, else `backups@<APP_VERSION>` for release images. */
+/** The release in reports: SENTRY_RELEASE, else `backup@<APP_VERSION>` for release images. */
 export function errorReportRelease(settings: Pick<Config, "SENTRY_RELEASE" | "APP_VERSION">) {
-  return settings.SENTRY_RELEASE ?? (settings.APP_VERSION ? `backups@${settings.APP_VERSION}` : undefined);
+  return settings.SENTRY_RELEASE ?? (settings.APP_VERSION ? `backup@${settings.APP_VERSION}` : undefined);
 }
 
 /** Sends pending reports; call it before the process exits. */
@@ -56,8 +56,5 @@ export function withErrorReportingSettings(indexHtml: string): string {
     release: errorReportRelease(settings),
     tracesSampleRate: settings.SENTRY_TRACES_SAMPLE_RATE,
   }).replace(/[&"<>]/g, (character) => ATTRIBUTE_ESCAPES[character]!);
-  return indexHtml.replace(
-    "</head>",
-    `<meta name="backups-error-reporting" content="${content}" />\n</head>`,
-  );
+  return indexHtml.replace("</head>", `<meta name="backup-error-reporting" content="${content}" />\n</head>`);
 }

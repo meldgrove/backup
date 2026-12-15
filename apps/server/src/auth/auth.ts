@@ -35,6 +35,7 @@ function createAuth() {
     }),
     advanced: {
       database: { generateId: "uuid" },
+      // Keep existing sessions and in-flight sign-ins across the rename.
       cookiePrefix: "backups",
       useSecureCookies: appUrl.protocol === "https:",
       ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },

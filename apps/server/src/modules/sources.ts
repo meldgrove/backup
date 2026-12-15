@@ -7,7 +7,7 @@ import {
   type SnapshotList,
   type SourceCreated,
   type SourceList,
-} from "@backups/shared/api/sources";
+} from "@backup/shared/api/sources";
 import { getDb } from "../db/client";
 import type { AppEnv } from "../http/env";
 import { notFound } from "../http/errors";

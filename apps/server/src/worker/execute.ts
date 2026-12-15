@@ -158,6 +158,7 @@ async function backupSelf(
   await appendLog(db, run.id, "Dumping this app's database");
   const result = await backupCommandOutput(repository, {
     tag: SELF_TAG,
+    // The path is part of the restore contract, including existing recovery kits.
     filename: "backups.dump",
     command: [config().PG_DUMP_BINARY, "--format=custom", "--compress=0"],
     env: pgEnv(config().DATABASE_URL),

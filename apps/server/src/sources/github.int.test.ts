@@ -90,7 +90,7 @@ async function bundleRefs(snapshotId: string, file: string) {
 
 describe("GitHub backups through an outline, with the real git and restic", () => {
   beforeEach(async () => {
-    directory = await mkdtemp(path.join(os.tmpdir(), "backups-github-int-"));
+    directory = await mkdtemp(path.join(os.tmpdir(), "backup-github-int-"));
     base = path.join(directory, "github");
     await mkdir(path.join(base, "acme"), { recursive: true });
     repository = {

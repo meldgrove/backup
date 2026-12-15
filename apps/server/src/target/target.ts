@@ -1,6 +1,6 @@
 import pg from "pg";
-import type { BucketProtection, RepositoryState, Target, TargetInput } from "@backups/shared/api/target";
-import type { maintenanceInputSchema, targetInputSchema } from "@backups/shared/api/target";
+import type { BucketProtection, RepositoryState, Target, TargetInput } from "@backup/shared/api/target";
+import type { maintenanceInputSchema, targetInputSchema } from "@backup/shared/api/target";
 import type { z } from "zod";
 import { config } from "../config";
 import { connectionOptions, type DbOrTx } from "../db/client";
@@ -408,7 +408,7 @@ export function recoveryKitText(
   const repository = repositoryOf(target)!;
   const appSecrets = sources.filter((source) => source.kind === "app" && source.agentInfo?.secrets?.length);
   const lines = [
-    "MELDGROVE BACKUPS: RECOVERY KIT",
+    "MELDGROVE BACKUP: RECOVERY KIT",
     "",
     `Created: ${createdAt.toISOString()} by ${config().APP_URL}`,
     "",
@@ -430,7 +430,7 @@ export function recoveryKitText(
     "  4. Meldgrove app:   restic dump <snapshot> /backup.tar > backup.tar",
     "     Other sources:   restic restore <snapshot> --target ./restore",
     "     This app:        restic dump <snapshot> /backups.dump > backups.dump",
-    "  5. The restore guide: https://github.com/meldgrove/backups/blob/stable/docs/restore.md",
+    "  5. The restore guide: https://github.com/meldgrove/backup/blob/stable/docs/restore.md",
     "",
     "Sources (tag: name, kind)",
     ...sources.map((source) => `  source:${source.id}: ${source.name} (${source.kind})`),

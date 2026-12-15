@@ -38,7 +38,7 @@ RUN find apps/web/dist -name '*.map' -delete
 FROM base AS prod-deps
 # Optional packages here are build and test tools that libraries name as
 # optional peers (vitest, drizzle-kit, esbuild): the server needs none of them.
-RUN npm ci --omit=dev --omit=optional --workspace @backups/server --include-workspace-root=false --no-audit --no-fund
+RUN npm ci --omit=dev --omit=optional --workspace @backup/server --include-workspace-root=false --no-audit --no-fund
 
 # restic and rclone from their GitHub releases, checked against the release
 # checksums; the PostgreSQL apt key for pg_dump 18.

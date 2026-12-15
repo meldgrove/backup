@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { notificationsInputSchema } from "@backups/shared/api/notifications";
+import { notificationsInputSchema } from "@backup/shared/api/notifications";
 import { getDb } from "../db/client";
 import type { AppEnv } from "../http/env";
 import { jsonBody, requireSuperadmin } from "../http/middleware";

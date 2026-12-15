@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_RETENTION } from "@backups/shared/api/schedule";
+import { DEFAULT_RETENTION } from "@backup/shared/api/schedule";
 import { expiredSwitchGroups, switchAccess, switchIdentity } from "../switch-access";
 import { runCli } from "../cli/main";
 import { resetConfigForTests } from "../config";
@@ -57,7 +57,7 @@ const server = createServer((req, res) => {
     const now = Math.floor(Date.now() / 1000);
     const payload = {
       iss: issuer,
-      aud: "backups",
+      aud: "backup",
       sub: subject,
       nonce,
       iat: now,
@@ -124,7 +124,7 @@ async function apply(input: unknown) {
   const { review } = await staff(["plan"], input);
   return staff(["apply", "--review", review], input);
 }
-const policy = () => ({ issuer, clientId: "backups", mode: "local", maxAgeSeconds: 120 });
+const policy = () => ({ issuer, clientId: "backup", mode: "local", maxAgeSeconds: 120 });
 const groupPolicy = (source = "id_token") => ({ ...policy(), mode: "groups", source });
 const initial = () => ({ policy: groupPolicy(), admins: [{ email, subject }] });
 function configure(value: string) {
@@ -153,7 +153,7 @@ async function ageCheck(minutes: number) {
 function signedLogout(extra: Record<string, unknown>, typ = "logout+jwt") {
   const payload = {
     iss: issuer,
-    aud: "backups",
+    aud: "backup",
     sub: subject,
     iat: now(),
     exp: now() + 120,
@@ -239,7 +239,7 @@ describe("staff sign-in and provider migration", () => {
     nativeStatus = active;
     expect((await login()).body).toMatchObject({ isAdmin: true, isSuperadmin: false });
     expect(lastStatus).toEqual({
-      client_id: "backups",
+      client_id: "backup",
       client_secret: process.env.OIDC_CLIENT_SECRET,
       sub: subject,
       sid: "first",
@@ -487,7 +487,7 @@ describe("staff sign-in and provider migration", () => {
     for (const claims of [
       { iss: issuer + "/other" },
       { aud: "other" },
-      { aud: ["backups", "other"] },
+      { aud: ["backup", "other"] },
       { azp: "other" },
       { nonce: "other" },
       { iat: now - 121 },

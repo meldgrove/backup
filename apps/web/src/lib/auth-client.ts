@@ -1,5 +1,5 @@
 import { createAuthClient } from "better-auth/react";
-import { nativeLogoutSchema } from "@backups/shared/api/users";
+import { nativeLogoutSchema } from "@backup/shared/api/users";
 
 /**
  * Sign-in and sign-out (server: /api/auth). The only sign-in is single

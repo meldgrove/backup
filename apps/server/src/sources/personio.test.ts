@@ -24,7 +24,7 @@ function fakePersonio(options: {
         : json({ error: "invalid_client" }, 401);
     }
     expect(new Headers(init?.headers).get("authorization")).toBe("Bearer papi-token");
-    expect(new Headers(init?.headers).get("x-personio-app-id")).toBe("MELDGROVE_BACKUPS");
+    expect(new Headers(init?.headers).get("x-personio-app-id")).toBe("MELDGROVE_BACKUP");
     if (url.pathname === "/v1/company/employees/attributes") {
       return json({
         data: [
@@ -105,7 +105,7 @@ const outlineOf = (fetchImpl: typeof fetch, documents = true) =>
 
 describe("the Personio export", () => {
   beforeEach(async () => {
-    root = await mkdtemp(path.join(os.tmpdir(), "backups-personio-"));
+    root = await mkdtemp(path.join(os.tmpdir(), "backup-personio-"));
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });

@@ -1,4 +1,4 @@
-import { notificationsInputSchema } from "@backups/shared/api/notifications";
+import { notificationsInputSchema } from "@backup/shared/api/notifications";
 import {
   NOTIFICATIONS_KEY,
   notificationsView,

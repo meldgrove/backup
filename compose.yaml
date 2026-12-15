@@ -7,21 +7,21 @@
 #
 #   docker compose up -d --pull always
 #
-# BACKUPS_VERSION in .env selects the release of ghcr.io/meldgrove/backups:
-# a version such as 0.1.0, or a series such as 0.1. With automatic updates
+# BACKUP_VERSION in .env selects the release of ghcr.io/meldgrove/backup:
+# a version such as 0.3.0, or a series such as 0.3. With automatic updates
 # (docs/deployment.md), the server writes each version it installs there.
 #
 # Without a PostgreSQL of your own, add compose.postgres.yaml
 # (COMPOSE_FILE=compose.yaml:compose.postgres.yaml in .env).
 #
-# `web` listens on 127.0.0.1:3000 (BACKUPS_PORT changes the host port), for a
+# `web` listens on 127.0.0.1:3000 (BACKUP_PORT changes the host port), for a
 # reverse proxy on the same server, such as Caddy, that terminates HTTPS; set
 # APP_URL to its public https URL. The proxy must accept request bodies of
 # 16 MiB (the agents' parts). The `data` volume holds source outlines,
 # temporary downloads and restic's cache. On Coolify, use
 # compose.coolify.yaml (docs/coolify.md).
 
-x-image: &image ghcr.io/meldgrove/backups:${BACKUPS_VERSION:?Set BACKUPS_VERSION to a release, e.g. 0.1.0}
+x-image: &image ghcr.io/meldgrove/backup:${BACKUP_VERSION:?Set BACKUP_VERSION to a release, e.g. 0.3.0}
 
 # Every variable in .env reaches the containers (docs/configuration.md); the
 # required ones are checked here so a missing value stops the start.
@@ -73,9 +73,9 @@ services:
     volumes:
       - data:/data
     ports:
-      # Only on the server itself, for the reverse proxy. BACKUPS_PORT picks
+      # Only on the server itself, for the reverse proxy. BACKUP_PORT picks
       # another host port when 3000 is taken, e.g. by another app.
-      - "127.0.0.1:${BACKUPS_PORT:-3000}:3000"
+      - "127.0.0.1:${BACKUP_PORT:-3000}:3000"
     healthcheck:
       test:
         - CMD
@@ -113,7 +113,7 @@ services:
   # Automatic updates and the update button of superadmins (docs/deployment.md).
   # It installs nothing until the server runs `updater host-setup`: then
   # for each installation the
-  # server writes the version into BACKUPS_VERSION, pulls it, runs
+  # server writes the version into BACKUP_VERSION, pulls it, runs
   # `docker compose up --wait`, and goes back to the version before when it
   # does not become healthy. Only the app reaches its API: never publish a
   # port.
@@ -123,7 +123,7 @@ services:
     restart: unless-stopped
     environment:
       IMAGE: *image
-      VERSION_VARIABLE: BACKUPS_VERSION
+      VERSION_VARIABLE: BACKUP_VERSION
       API_TOKEN: ${UPDATER_TOKEN:-}
       # The delay applies to Stable mode. All automatic modes respect the window.
       COOLDOWN: ${UPDATE_COOLDOWN:-3d}

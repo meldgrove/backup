@@ -13,7 +13,7 @@ function links() {
   return switcher(
     getPool(),
     {
-      app: "backups",
+      app: "backup",
       origin: cfg.APP_URL,
       hub: cfg.HUB_ORIGIN,
       issuer: cfg.OIDC_ISSUER,

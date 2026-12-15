@@ -27,8 +27,8 @@ import {
 import { Field, FieldLabel } from "@meldgrove/ui/field";
 import { SecretInput } from "@meldgrove/ui/secret-input";
 import { Spinner } from "@meldgrove/ui/spinner";
-import type { Retention, Schedule } from "@backups/shared/api/schedule";
-import type { SourceRead, SourceKind } from "@backups/shared/api/sources";
+import type { Retention, Schedule } from "@backup/shared/api/schedule";
+import type { SourceRead, SourceKind } from "@backup/shared/api/sources";
 import { isActive } from "@/components/status";
 import { useT } from "@/i18n";
 import { errorMessage } from "@/lib/api";

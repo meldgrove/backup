@@ -5,7 +5,7 @@ import {
   retentionOf,
   retentionSchema,
   scheduleCron,
-} from "@backups/shared/api/schedule";
+} from "@backup/shared/api/schedule";
 import { nextRunAfter, sourceProblem, sourceStatus } from "./schedule";
 
 describe("schedules", () => {

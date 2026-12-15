@@ -2,7 +2,7 @@ import { defineMessages } from "@/i18n";
 
 export const navMessages = defineMessages({
   en: {
-    backups: "Backups",
+    backup: "Backup",
     dashboard: "Dashboard",
     sources: "Sources",
     runs: "Runs",
@@ -28,7 +28,7 @@ export type NavGroup = { key: NavKey; items: NavItem[] };
  */
 export const NAVIGATION: NavGroup[] = [
   {
-    key: "backups",
+    key: "backup",
     items: [
       { key: "dashboard", to: "/", shortcut: "o" },
       { key: "sources", to: "/sources", shortcut: "s" },

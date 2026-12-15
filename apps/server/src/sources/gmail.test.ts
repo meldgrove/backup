@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { encryptSecret } from "../core/crypto";
-import { GMAIL_SCOPE } from "@backups/shared/api/sources";
+import { GMAIL_SCOPE } from "@backup/shared/api/sources";
 import { GmailClient, gmailOutline, serviceAccountAssertion, testGmail } from "./gmail";
 import { planParts, type OutlineItem } from "./outline";
 import type { ServiceAccountKey, SourceRow } from "./service";
@@ -31,7 +31,7 @@ const { privateKey, publicKey } = generateKeyPairSync("rsa", {
 
 const key: ServiceAccountKey = {
   type: "service_account",
-  client_email: "backups@project.iam.gserviceaccount.com",
+  client_email: "backup@project.iam.gserviceaccount.com",
   client_id: "112233445566778899",
   private_key: privateKey,
   private_key_id: "k1",
@@ -212,7 +212,7 @@ const mailboxes = (): Record<string, Mailbox> => ({
 describe("Gmail", () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(path.join(os.tmpdir(), "backups-gmail-"));
+    root = await mkdtemp(path.join(os.tmpdir(), "backup-gmail-"));
     waits.length = 0;
   });
   afterEach(async () => {
@@ -231,7 +231,7 @@ describe("Gmail", () => {
     });
     const iat = Math.floor(now / 1000);
     expect(claimsOf(assertion)).toEqual({
-      iss: "backups@project.iam.gserviceaccount.com",
+      iss: "backup@project.iam.gserviceaccount.com",
       sub: ADA,
       scope: "https://www.googleapis.com/auth/gmail.readonly",
       aud: "https://oauth2.googleapis.com/token",

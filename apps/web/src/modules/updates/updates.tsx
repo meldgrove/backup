@@ -6,7 +6,7 @@ import { sessionEnded } from "@/lib/api";
 
 /** The deployment guide of the released version, for superadmins without an update service. */
 const DEPLOYMENT_GUIDE =
-  "https://github.com/meldgrove/backups/blob/stable/docs/deployment.md#automatic-updates";
+  "https://github.com/meldgrove/backup/blob/stable/docs/deployment.md#automatic-updates";
 
 /**
  * Superadmins: the update status that the header button and the Updates page
@@ -18,8 +18,8 @@ export function AdminUpdates({ appName, children }: { appName: string; children:
   return (
     <UpdatesProvider
       appName={appName}
-      // The systemd unit of a server set up as in docs/deployment.md (/srv/backups).
-      project="backups"
+      // The systemd unit of a server set up as in docs/deployment.md (/srv/backup).
+      project="backup"
       transport={updateTransport}
       guideUrl={DEPLOYMENT_GUIDE}
       // US English dates, as everywhere in the app.

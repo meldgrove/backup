@@ -93,7 +93,7 @@ export async function startWorker(): Promise<Stop> {
       }
     }),
     every({ name: "alerts", minutes: 1, firstDelayMs: 30_000, maxRunMinutes: 10 }, () =>
-      monitored("backups-alerts", { minutes: 1 }, () => checkAlerts(db)),
+      monitored("backup-alerts", { minutes: 1 }, () => checkAlerts(db)),
     ),
     every({ name: "housekeeping", minutes: 60, firstDelayMs: 60_000, maxRunMinutes: 30 }, async () => {
       await pruneRunHistory(db);

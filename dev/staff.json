@@ -1,7 +1,7 @@
 {
   "policy": {
-    "issuer": "http://localhost:8114/realms/backups",
-    "clientId": "backups",
+    "issuer": "http://localhost:8114/realms/backup",
+    "clientId": "backup",
     "mode": "groups",
     "source": "id_token",
     "maxAgeSeconds": 600

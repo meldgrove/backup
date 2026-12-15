@@ -1,4 +1,4 @@
-# Meldgrove Backups
+# Meldgrove Backup
 
 Self-hosted backups of what an organization cannot lose: the database and
 files of every Meldgrove app, Google Drive, Personio, S3 buckets, GitHub,

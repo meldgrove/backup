@@ -15,7 +15,7 @@ import {
 } from "node:fs/promises";
 import path from "node:path";
 import readline from "node:readline";
-import type { RunStats } from "@backups/shared/api/runs";
+import type { RunStats } from "@backup/shared/api/runs";
 import { config } from "../config";
 import {
   backupOutlineDirectory,

@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { createServer as createTcpServer, type AddressInfo } from "node:net";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_RETENTION } from "@backups/shared/api/schedule";
+import { DEFAULT_RETENTION } from "@backup/shared/api/schedule";
 import { resetConfigForTests } from "../config";
 import { getDb } from "../db/client";
 import { runs, sources } from "../db/schema";
@@ -47,7 +47,7 @@ const email = {
   security: "none",
   username: "",
   password: "",
-  from: "backups@example.org",
+  from: "backup@example.org",
   recipients: ["it@example.org"],
 };
 
@@ -101,7 +101,7 @@ describe("alerts", () => {
     expect(await testSlack()).toEqual({ ok: true, message: "Sent. Check Slack." });
     expect(posted).toHaveLength(1);
     expect(posted[0]).toMatchObject({ channel: "C0123456789", authorization: `Bearer ${SLACK_TOKEN}` });
-    expect(posted[0]!.text).toMatch(/^\*\[Backups\] Test message\*\n.+ sent this test/);
+    expect(posted[0]!.text).toMatch(/^\*\[Backup\] Test message\*\n.+ sent this test/);
     slackAnswer = { ok: false, error: "not_in_channel" };
     expect(await testSlack()).toEqual({ ok: false, message: "Invite the Slack app to the channel first" });
 
@@ -139,7 +139,7 @@ describe("alerts", () => {
     await checkAlerts(getDb());
     expect(posted).toHaveLength(1);
     expect(posted[0]!.text).toBe(
-      "*[Backups] Backup failed: Tickets &lt;prod&gt;*\nThe backup of Tickets &lt;prod&gt; failed.\n\n" +
+      "*[Backup] Backup failed: Tickets &lt;prod&gt;*\nThe backup of Tickets &lt;prod&gt; failed.\n\n" +
         `The agent reported: pg_dump failed\n\nSource: http://localhost:3000/sources/${sourceId}`,
     );
     const [alerted] = await getDb().select().from(sources).where(eq(sources.id, sourceId));
@@ -228,14 +228,12 @@ describe("alerts", () => {
       });
     await getDb().update(sources).set({ lastSuccessAt: new Date() }).where(eq(sources.id, sourceId));
     await checkAlerts(getDb());
-    expect((await mails()).map((mail) => mail.Subject)).toContain(
-      "[Backups] Backup back to normal: Helpdesk",
-    );
+    expect((await mails()).map((mail) => mail.Subject)).toContain("[Backup] Backup back to normal: Helpdesk");
   });
 
   it("shows the mail server's answer to a failed test, without the login", async () => {
     const admin = await createUser();
-    const login = { username: "backups@example.org", password: "wrong-smtp-pass" };
+    const login = { username: "backup@example.org", password: "wrong-smtp-pass" };
     const server = createTcpServer((socket) => {
       socket.on("error", () => undefined);
       socket.write("220 mail.example.org ESMTP\r\n");
@@ -300,7 +298,7 @@ describe("alerts", () => {
         .where(eq(sources.id, sourceId));
       await getDb().insert(runs).values({ kind: "backup", sourceId, trigger: "schedule", status: "queued" });
       await checkAlerts(getDb());
-      expect((await mails()).map((mail) => mail.Subject)).toContain("[Backups] Backup is overdue: Tickets");
+      expect((await mails()).map((mail) => mail.Subject)).toContain("[Backup] Backup is overdue: Tickets");
       const [alerted] = await getDb().select().from(sources).where(eq(sources.id, sourceId));
       expect(alerted!.alertState).toBe("overdue");
       expect(hits).toEqual([]);

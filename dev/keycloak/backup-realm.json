@@ -1,6 +1,6 @@
 {
-  "realm": "backups",
-  "displayName": "Meldgrove Backups (development)",
+  "realm": "backup",
+  "displayName": "Meldgrove Backup (development)",
   "enabled": true,
   "sslRequired": "none",
   "registrationAllowed": false,
@@ -17,13 +17,13 @@
   ],
   "clients": [
     {
-      "clientId": "backups",
-      "name": "Backups (development)",
+      "clientId": "backup",
+      "name": "Backup (development)",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,
       "clientAuthenticatorType": "client-secret",
-      "secret": "backups-dev-client-secret",
+      "secret": "backup-dev-client-secret",
       "standardFlowEnabled": true,
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
@@ -67,7 +67,7 @@
       "credentials": [
         {
           "type": "password",
-          "value": "backups-dev",
+          "value": "backup-dev",
           "temporary": false
         }
       ],
@@ -84,7 +84,7 @@
       "credentials": [
         {
           "type": "password",
-          "value": "backups-dev",
+          "value": "backup-dev",
           "temporary": false
         }
       ],
@@ -101,7 +101,7 @@
       "credentials": [
         {
           "type": "password",
-          "value": "backups-dev",
+          "value": "backup-dev",
           "temporary": false
         }
       ],

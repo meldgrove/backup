@@ -1,5 +1,5 @@
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
-import type { AuditList } from "@backups/shared/api/users";
+import type { AuditList } from "@backup/shared/api/users";
 import { api } from "@/lib/api";
 
 /** The newest entries first. */

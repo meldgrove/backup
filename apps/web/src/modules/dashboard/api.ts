@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import type { Dashboard } from "@backups/shared/api/dashboard";
+import type { Dashboard } from "@backup/shared/api/dashboard";
 import { isActive } from "@/components/status";
 import { api } from "@/lib/api";
 import { pollEvery } from "@/lib/poll";

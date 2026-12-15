@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
-import type { Notifications, NotificationsInput, TestResult } from "@backups/shared/api/notifications";
+import type { Notifications, NotificationsInput, TestResult } from "@backup/shared/api/notifications";
 import { api } from "@/lib/api";
 
 export const notificationKeys = { notifications: ["notifications"] as const };

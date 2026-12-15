@@ -152,7 +152,7 @@ describe("items of one name", () => {
       // A stand-in for rclone: it notes each call, lists listing.json, and writes the files it
       // is asked for (copyid: the ID as content). ID "bad": refused as rclone 1.76 refuses a file;
       // ID "down": failed without an error about the file (a refused sign-in).
-      directory = await mkdtemp(path.join(os.tmpdir(), "backups-drive-ids-"));
+      directory = await mkdtemp(path.join(os.tmpdir(), "backup-drive-ids-"));
       root = path.join(directory, "copy");
       const script = path.join(directory, "rclone");
       await writeFile(
@@ -252,7 +252,7 @@ describe("all shared drives", () => {
 
   beforeAll(async () => {
     // A stand-in for rclone: it notes its arguments and environment and prints drives.json.
-    directory = await mkdtemp(path.join(os.tmpdir(), "backups-drives-"));
+    directory = await mkdtemp(path.join(os.tmpdir(), "backup-drives-"));
     const script = path.join(directory, "rclone");
     await writeFile(
       script,

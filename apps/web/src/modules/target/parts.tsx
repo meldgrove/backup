@@ -1,4 +1,4 @@
-import type { BucketProtection, RepositoryState } from "@backups/shared/api/target";
+import type { BucketProtection, RepositoryState } from "@backup/shared/api/target";
 import { ToneBadge, type Tone } from "@/components/status";
 import { useT } from "@/i18n";
 import { messages } from "./messages";

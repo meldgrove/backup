@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { count, desc } from "drizzle-orm";
-import { auditListQuerySchema, type AuditList } from "@backups/shared/api/users";
+import { auditListQuerySchema, type AuditList } from "@backup/shared/api/users";
 import { getDb } from "../db/client";
 import { auditLog } from "../db/schema";
 import type { AppEnv } from "../http/env";

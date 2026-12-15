@@ -1,5 +1,5 @@
 import { keepPreviousData, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
-import type { Run, RunDetail, RunKind, RunList } from "@backups/shared/api/runs";
+import type { Run, RunDetail, RunKind, RunList } from "@backup/shared/api/runs";
 import { isActive } from "@/components/status";
 import { api } from "@/lib/api";
 import { pollEvery } from "@/lib/poll";

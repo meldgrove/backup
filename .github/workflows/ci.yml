@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, release/maintenance]
   pull_request:
 
 permissions:
@@ -80,7 +80,7 @@ jobs:
       - name: Wait for the bucket
         run: |
           for i in $(seq 1 60); do
-            [ "$(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' backups-dev-s3-setup-1)" = "exited 0" ] && exit 0
+            [ "$(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' backup-dev-s3-setup-1)" = "exited 0" ] && exit 0
             sleep 2
           done
           docker compose -f compose.dev.yaml logs s3 s3-setup
@@ -93,21 +93,21 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: docker build -t backups:ci .
+      - run: docker build -t backup:ci .
       - name: The image runs as a non-root user
-        run: test "$(docker run --rm --entrypoint id backups:ci -u)" = "1000"
+        run: test "$(docker run --rm --entrypoint id backup:ci -u)" = "1000"
       - name: The image has restic, rclone, git and pg_dump 18
         run: |
-          docker run --rm --entrypoint sh backups:ci -c 'restic version && rclone version && git --version && $PG_DUMP_BINARY --version | grep -q " 18\."'
+          docker run --rm --entrypoint sh backup:ci -c 'restic version && rclone version && git --version && $PG_DUMP_BINARY --version | grep -q " 18\."'
       - name: The image includes the license and third-party notices
-        run: docker run --rm --entrypoint sh backups:ci -c 'test -s LICENSE && test -s THIRD_PARTY_NOTICES'
+        run: docker run --rm --entrypoint sh backup:ci -c 'test -s LICENSE && test -s THIRD_PARTY_NOTICES'
       - name: The image starts its processes
         run: |
-          docker run --rm --entrypoint node backups:ci --import /app/apps/server/dist/instrument.mjs -e "process.exit(0)"
+          docker run --rm --entrypoint node backup:ci --import /app/apps/server/dist/instrument.mjs -e "process.exit(0)"
       - name: The image has the operator command
         run: |
-          docker run --rm backups:ci cli help | grep -q "cli settings apply"
-          docker run --rm --entrypoint cli backups:ci help | grep -q "cli settings apply"
+          docker run --rm backup:ci cli help | grep -q "cli settings apply"
+          docker run --rm --entrypoint cli backup:ci help | grep -q "cli settings apply"
 
   compose-compat:
     # A new image must still start with the compose files of the newest
@@ -117,5 +117,5 @@ jobs:
       contents: read
     uses: meldgrove/.github/.github/workflows/compose-compat.yml@401e2112820727724d7143307850eaeceac6d5f0 # v1.2.0
     with:
-      version_variable: BACKUPS_VERSION
+      version_variable: BACKUP_VERSION
       env_file: .github/compose-compat.env

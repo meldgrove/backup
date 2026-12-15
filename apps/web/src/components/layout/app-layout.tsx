@@ -31,7 +31,7 @@ const AppLink: FrameLink = ({ href, ...props }) => (
   <Link to={href} activeOptions={{ exact: true }} {...props} />
 );
 
-/** The signed-in application frame: @meldgrove/ui's AppFrame with the navigation of Backups. */
+/** The signed-in application frame: @meldgrove/ui's AppFrame with the navigation of Backup. */
 export function AppLayout() {
   const me = useMe();
   const m = useT(messages);

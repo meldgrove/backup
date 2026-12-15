@@ -1,6 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import type { DriveConfig, SourceTest } from "@backups/shared/api/sources";
+import type { DriveConfig, SourceTest } from "@backup/shared/api/sources";
 import {
   folderName,
   freeBytes,

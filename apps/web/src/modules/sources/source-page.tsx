@@ -20,7 +20,7 @@ import { RadioGroup, RadioGroupItem } from "@meldgrove/ui/radio-group";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@meldgrove/ui/table";
-import { SOURCE_KIND_LABELS, type Skip, type Source, type SourceTest } from "@backups/shared/api/sources";
+import { SOURCE_KIND_LABELS, type Skip, type Source, type SourceTest } from "@backup/shared/api/sources";
 import { Detail, Details } from "@/components/detail";
 import { Page, PageHeader } from "@meldgrove/ui/page";
 import { SourceStatusBadge } from "@/components/status";

@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import type { AuthConfig, Me } from "@backups/shared/api/users";
+import type { AuthConfig, Me } from "@backup/shared/api/users";
 import { config } from "../config";
 import type { AppEnv } from "../http/env";
 import { requireAdmin } from "../http/middleware";

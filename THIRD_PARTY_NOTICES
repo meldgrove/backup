@@ -2,7 +2,7 @@ Backup
 Copyright 2026 ProjectTogether gGmbH
 https://github.com/projecttogether/backup/tree/9d55790804918c2e6244c912469c5753c4d5d227
 
-Meldgrove Backups adapts the source connectors, storage, notifications,
+Meldgrove Backup adapts the source connectors, storage, notifications,
 retention, restart handling and their tests and documentation. Changes
 include integration with Meldgrove's interface, account management and
 deployment, plus compatibility with existing agent tokens.

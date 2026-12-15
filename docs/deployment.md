@@ -1,6 +1,6 @@
 # Deployment
 
-For the person who runs Meldgrove Backups on a Linux server, such as a VPS
+For the person who runs Meldgrove Backup on a Linux server, such as a VPS
 with Debian or Ubuntu: requirements, [the bucket](#the-bucket),
 [setup](#setup), [settings from the command line](#settings-from-the-command-line),
 upgrades, automatic updates, and what the app backs up of itself. Every environment variable is described in
@@ -33,12 +33,12 @@ upgrades, automatic updates, and what the app backs up of itself. Every environm
 
 ## What runs
 
-Each [release](https://github.com/meldgrove/backups/releases) publishes the
-image `ghcr.io/meldgrove/backups` for linux/amd64 and linux/arm64, tagged
-with its version (`0.1.0`), its series (`0.1`; from 1.0.0 the major version,
+Each [release](https://github.com/meldgrove/backup/releases) publishes the
+image `ghcr.io/meldgrove/backup` for linux/amd64 and linux/arm64, tagged
+with its version (`0.3.0`), its series (`0.3`; from 1.0.0 the major version,
 `1`) and `latest`. A release that needs manual steps starts a new series, so
 the releases within a series install without anyone acting. After CI passes,
-development images get a version such as `0.1.1-main.3` for one-time manual
+development images get a version such as `0.3.1-main.3` for one-time manual
 installation. Release candidates use `-rc.N`.
 
 | File                    | Contains                                                                           |
@@ -58,7 +58,7 @@ installation. Release candidates use `-rc.N`.
 
 The image runs as an unprivileged user (uid 1000). `web` listens on port
 3000, published on `127.0.0.1:3000` for a reverse proxy on the same machine;
-`BACKUPS_PORT` changes the host port. `web` and `worker` share the volume
+`BACKUP_PORT` changes the host port. `web` and `worker` share the volume
 `data` (`/data`).
 
 ### One container
@@ -137,8 +137,8 @@ The commands set **compliance** mode: nobody can delete a locked version
 before its lock ends, not even with the bucket's keys. In governance mode, a
 key with the bypass permission can delete locked versions early. Hetzner's
 own Object Lock guide shows such a bypass, and Hetzner's keys are valid for
-every bucket of their project, so the key that Backups holds can most likely
-do it: exactly the case the lock is for, a taken-over Backups server. This
+every bucket of their project, so the key that Backup holds can most likely
+do it: exactly the case the lock is for, a taken-over Backup server. This
 is not tested against a real Hetzner bucket. Governance mode
 (`"Mode":"GOVERNANCE"`) stays an option for those who accept that.
 
@@ -158,15 +158,15 @@ run the commands as root (`sudo -i`).
 2. **Get the files** at the newest release:
 
    ```sh
-   git clone --branch stable https://github.com/meldgrove/backups.git /srv/backups
-   cd /srv/backups
+   git clone --branch stable https://github.com/meldgrove/backup.git /srv/backup
+   cd /srv/backup
    ```
 
 3. **Register the app at your provider** with the redirect URL
    `<APP_URL>/api/auth/callback/oidc`.
 4. **Create `.env`** from `.env.example` (`cp .env.example .env`,
-   `chmod 600 .env`) and set production values: `BACKUPS_VERSION` (a series
-   such as `0.1`), `APP_URL`, `DATABASE_URL`, a new `AUTH_SECRET` and a new
+   `chmod 600 .env`) and set production values: `BACKUP_VERSION` (a series
+   such as `0.3`), `APP_URL`, `DATABASE_URL`, a new `AUTH_SECRET` and a new
    `ENCRYPTION_KEY` (each `openssl rand -base64 32`), the `OIDC_*` values,
    `ADMIN_GROUPS` for group mode, `TZ` (the schedules'
    time zone, e.g. `Europe/Berlin`), and `UPDATER_TOKEN`
@@ -176,7 +176,7 @@ run the commands as root (`sudo -i`).
    not start with the example secrets. Without a database of your own, add
    `COMPOSE_FILE=compose.yaml:compose.postgres.yaml`, a `POSTGRES_PASSWORD`
    (`openssl rand -hex 32`) and
-   `DATABASE_URL=postgres://backups:<POSTGRES_PASSWORD>@postgres:5432/backups`.
+   `DATABASE_URL=postgres://backup:<POSTGRES_PASSWORD>@postgres:5432/backup`.
    Keep a copy of `.env` with the recovery kit: `ENCRYPTION_KEY` opens the
    secrets the database stores.
 5. **Start:** `docker compose up -d --pull always`. Then
@@ -188,12 +188,12 @@ run the commands as root (`sudo -i`).
    apps:
 
    ```text
-   backups.example.org {
+   backup.example.org {
    	reverse_proxy 127.0.0.1:3000
    }
    ```
 
-   Then `systemctl reload caddy`. With `BACKUPS_PORT` set, use that port
+   Then `systemctl reload caddy`. With `BACKUP_PORT` set, use that port
    instead of 3000.
 
 7. Open `APP_URL`, sign in, and set up the target as
@@ -277,7 +277,7 @@ What admins set under **Settings → Target**, **Settings → Notifications**
 and **Sources** can also be set on the server, without a browser, with
 `cli`. It runs the same code as the pages: the same checks, the same
 encryption, and an entry in the audit log with the actor `operator` and the
-command. In `/srv/backups`:
+command. In `/srv/backup`:
 
 ```sh
 docker compose run --rm -T migrate cli settings list
@@ -366,9 +366,9 @@ Then `cli settings test notifications --email`, `--slack` and `--heartbeat`.
     "host": "mail.example.org",
     "port": 587,
     "security": "starttls",
-    "username": "backups@example.org",
+    "username": "backup@example.org",
     "password": "<password>",
-    "from": "backups@example.org",
+    "from": "backup@example.org",
     "recipients": ["it@example.org"]
   },
   "heartbeatUrl": "https://hc-ping.com/<check>",
@@ -415,11 +415,38 @@ uptime check on `<APP_URL>/-/readyz` too, if you have one.
 
 ## Upgrades
 
+### Moving from Meldgrove Backups
+
+Stable 0.3.0 has the features of 0.2.0 under the name **Backup**.
+Do not install it over 0.3.0-rc.1 or a newer development build. Those
+contain additional features and database changes. Use a matching or
+newer build of the renamed app for those installations.
+
+1. Pause automatic updates, wait for running jobs to finish and stop
+   `web`, `worker` and `updater`. Save the deployed image reference,
+   Compose files and private `.env`. Back up the database and `data` volume.
+2. Keep the existing directory and Compose project so Docker reuses the
+   volumes. Point the checkout at `https://github.com/meldgrove/backup.git`.
+   Use the Compose files for the new version and the image
+   `ghcr.io/meldgrove/backup`.
+3. Rename `BACKUPS_VERSION` to `BACKUP_VERSION` in `.env` and set the new
+   version. Rename `BACKUPS_PORT` to `BACKUP_PORT` if set. For the original
+   bundled PostgreSQL volume, set `POSTGRES_USER=backups` and
+   `POSTGRES_DB=backups`. Keep the database URL, public URL, OIDC client,
+   keys and tokens. Update `APP_NAME` only if it still says `Backups`.
+4. Run `docker compose up -d --pull always --wait`. Refresh the
+   [host setup](#setup-on-the-server) if installed. Verify sign-in,
+   sources, schedules and a restore before resuming automatic updates.
+   For rollback, stop the new services and restore the saved files,
+   database, volume and image together.
+
+### Later releases
+
 1. Read the release notes. Releases with **Upgrade steps needed** start a
    new series and list what to do.
-2. Take the steps, then move to the new series: in `/srv/backups`, run
+2. Take the steps, then move to the new series: in `/srv/backup`, run
    `git pull` (the newest release's `compose.yaml`), change
-   `BACKUPS_VERSION` in `.env`, and run `docker compose up -d --pull always`.
+   `BACKUP_VERSION` in `.env`, and run `docker compose up -d --pull always`.
    With automatic updates, run only the `git pull` and let the update
    button install it (**Install anyway…**).
 
@@ -486,7 +513,7 @@ Admins see an update icon in the header and check the settings under
 
 ### Setup on the server
 
-As root in `/srv/backups`:
+As root in `/srv/backup`:
 
 ```sh
 docker compose up -d --pull always
@@ -497,9 +524,9 @@ sh updater-setup.sh
 The second command writes the setup script from the updater's image; read
 it before you run it. It installs a systemd unit that waits for the
 updater's requests: for each installation, it writes the exact version into
-`BACKUPS_VERSION` in `.env`, pulls the image, runs `docker compose up -d
+`BACKUP_VERSION` in `.env`, pulls the image, runs `docker compose up -d
 --wait`, and goes back to the version before when the app does not become
-healthy. `journalctl -u meldgrove-updater-backups.service` shows each
+healthy. `journalctl -u meldgrove-updater-backup.service` shows each
 installation; `sh updater-setup.sh remove` switches it off.
 
 ### Protect the update service
@@ -512,11 +539,11 @@ network can call the API. The token is recommended, not required. From
 updater 0.2.4, admins see a warning under **Settings → Updates** while it
 is missing.
 
-For an installation that runs without it, as root in `/srv/backups`:
+For an installation that runs without it, as root in `/srv/backup`:
 
 1. Install the newest release first (**Settings → Updates** shows the
    installed version). The restart below keeps the version in
-   `BACKUPS_VERSION`, and an older version does not send the token: its
+   `BACKUP_VERSION`, and an older version does not send the token: its
    update button would stop working.
 2. Add a line `UPDATER_TOKEN=<token>` to `.env`, with a new token from
    `openssl rand -hex 32`.
@@ -526,10 +553,10 @@ For an installation that runs without it, as root in `/srv/backups`:
 ## Error reports and performance data (Sentry)
 
 With `SENTRY_DSN` set, the server and the web app send error reports to
-Sentry (or a compatible service). The release is `backups@<version>`.
+Sentry (or a compatible service). The release is `backup@<version>`.
 Reports never contain file names, names, email addresses, keys, request data
 or variables. The worker's alert job checks in as the cron monitor
-`backups-alerts`.
+`backup-alerts`.
 
 ## Logs
 

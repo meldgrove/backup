@@ -4,13 +4,13 @@
 # Keep it in step with compose.yaml. It differs only in three points: `web`
 # publishes no port, only `expose:` 3000 (Coolify's proxy reaches it over the
 # Docker network; assign the domain to `web`, port 3000), every deploy pulls
-# the images again (the tag in BACKUPS_VERSION moves: a series such as 0.1,
+# the images again (the tag in BACKUP_VERSION moves: a series such as 0.3,
 # or latest), and `updater` calls Coolify's deploy link.
 #
 # PostgreSQL is a separate Coolify resource; set DATABASE_URL to its internal
 # URL. The proxy must accept request bodies of 16 MiB (the agents' parts).
 
-x-image: &image ghcr.io/meldgrove/backups:${BACKUPS_VERSION:?Set BACKUPS_VERSION to a release, e.g. 0.1.0}
+x-image: &image ghcr.io/meldgrove/backup:${BACKUP_VERSION:?Set BACKUP_VERSION to a release, e.g. 0.3.0}
 
 # Every variable in .env reaches the containers (docs/configuration.md); the
 # required ones are checked here so a missing value stops the start.
@@ -98,7 +98,7 @@ services:
 
   # Automatic updates and the update button of admins (docs/coolify.md). With
   # UPDATE_DEPLOY_HOOK_URL set, it calls Coolify's deploy link when the tag in
-  # BACKUPS_VERSION points to a new image: the tag decides what installs, so
+  # BACKUP_VERSION points to a new image: the tag decides what installs, so
   # admins cannot choose the channel in the app. Only the app reaches its API:
   # never publish a port.
   # With UPDATER_TOKEN set, its API takes only requests that carry the token.
@@ -108,7 +108,7 @@ services:
     restart: unless-stopped
     environment:
       IMAGE: *image
-      VERSION_VARIABLE: BACKUPS_VERSION
+      VERSION_VARIABLE: BACKUP_VERSION
       API_TOKEN: ${UPDATER_TOKEN:-}
       # A stable release installs once it has been out this long; every
       # automatic install only inside the window, if one is set (e.g.

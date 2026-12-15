@@ -1,6 +1,6 @@
 import { createRoute, type AnyRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { runKindSchema } from "@backups/shared/api/runs";
+import { runKindSchema } from "@backup/shared/api/runs";
 import { appRoute } from "@/routes/app";
 import { RunPage } from "./run-page";
 import { RunsPage } from "./runs-page";

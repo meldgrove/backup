@@ -32,7 +32,7 @@ import {
   targetInputSchema,
   type RepositoryState,
   type Target,
-} from "@backups/shared/api/target";
+} from "@backup/shared/api/target";
 import { Detail, Details } from "@/components/detail";
 import { FormErrors, TextField } from "@/components/form-fields";
 import { Page, PageHeader } from "@meldgrove/ui/page";

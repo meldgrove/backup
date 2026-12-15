@@ -5,7 +5,7 @@ import path from "node:path";
 import { AwsClient } from "aws4fetch";
 import { desc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_RETENTION } from "@backups/shared/api/schedule";
+import { DEFAULT_RETENTION } from "@backup/shared/api/schedule";
 import { getDb } from "../db/client";
 import { runs, settings } from "../db/schema";
 import { resetConfigForTests } from "../config";

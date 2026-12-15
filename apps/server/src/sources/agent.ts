@@ -5,7 +5,7 @@ import {
   type AgentComplete,
   type AgentPoll,
   type AgentPollAnswer,
-} from "@backups/shared/api/agent";
+} from "@backup/shared/api/agent";
 import { config } from "../config";
 import { getDb, type Db } from "../db/client";
 import { runs, sources } from "../db/schema";

@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { desc } from "drizzle-orm";
-import type { Attention, Dashboard } from "@backups/shared/api/dashboard";
+import type { Attention, Dashboard } from "@backup/shared/api/dashboard";
 import { getDb } from "../db/client";
 import { runs } from "../db/schema";
 import type { AppEnv } from "../http/env";

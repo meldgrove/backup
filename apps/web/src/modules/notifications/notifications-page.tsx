@@ -16,7 +16,7 @@ import {
   type Notifications,
   type NotificationsInput,
   type TestResult,
-} from "@backups/shared/api/notifications";
+} from "@backup/shared/api/notifications";
 import { describedBy, FormErrors, SwitchField, TextField } from "@/components/form-fields";
 import { Page, PageHeader } from "@meldgrove/ui/page";
 import { ToneBadge } from "@/components/status";

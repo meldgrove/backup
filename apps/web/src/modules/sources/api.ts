@@ -7,8 +7,8 @@ import type {
   SourceInput,
   SourceList,
   SourceTest,
-} from "@backups/shared/api/sources";
-import type { Run } from "@backups/shared/api/runs";
+} from "@backup/shared/api/sources";
+import type { Run } from "@backup/shared/api/runs";
 import { isActive } from "@/components/status";
 import { api, apiUrl } from "@/lib/api";
 import { pollEvery } from "@/lib/poll";

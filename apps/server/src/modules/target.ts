@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { maintenanceInputSchema, targetConnectSchema, targetInputSchema } from "@backups/shared/api/target";
+import { maintenanceInputSchema, targetConnectSchema, targetInputSchema } from "@backup/shared/api/target";
 import { getDb } from "../db/client";
 import type { AppEnv } from "../http/env";
 import { jsonBody, requireAdmin } from "../http/middleware";
@@ -59,7 +59,7 @@ router.get("/target/recovery-kit", async (c) => {
   c.header("content-type", "text/plain; charset=utf-8");
   c.header(
     "content-disposition",
-    `attachment; filename="meldgrove-backups-recovery-kit-${now.toISOString().slice(0, 10)}.txt"`,
+    `attachment; filename="meldgrove-backup-recovery-kit-${now.toISOString().slice(0, 10)}.txt"`,
   );
   c.header("cache-control", "no-store");
   return c.body(text);

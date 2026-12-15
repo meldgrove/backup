@@ -1,9 +1,9 @@
-import type { Dashboard } from "@backups/shared/api/dashboard";
-import { DEFAULT_NOTIFICATIONS, type Notifications } from "@backups/shared/api/notifications";
-import type { Run } from "@backups/shared/api/runs";
-import { DEFAULT_RETENTION, DEFAULT_SCHEDULE } from "@backups/shared/api/schedule";
-import type { AgentInfo, Skip, Source } from "@backups/shared/api/sources";
-import type { Target } from "@backups/shared/api/target";
+import type { Dashboard } from "@backup/shared/api/dashboard";
+import { DEFAULT_NOTIFICATIONS, type Notifications } from "@backup/shared/api/notifications";
+import type { Run } from "@backup/shared/api/runs";
+import { DEFAULT_RETENTION, DEFAULT_SCHEDULE } from "@backup/shared/api/schedule";
+import type { AgentInfo, Skip, Source } from "@backup/shared/api/sources";
+import type { Target } from "@backup/shared/api/target";
 
 /** Answers of the API for tests, with overrides. */
 
@@ -70,7 +70,7 @@ export function driveSource(overrides: Partial<Extract<Source, { kind: "google_d
       subject: "backup@example.org",
       scope: { type: "shared_drive", driveId: "0AbCdEfGhIjKlMnOp" },
       skip: NO_SKIP,
-      serviceAccountEmail: "backups@project.iam.gserviceaccount.com",
+      serviceAccountEmail: "backup@project.iam.gserviceaccount.com",
       serviceAccountClientId: "112233445566778899",
     },
     agent: null,
@@ -147,7 +147,7 @@ export function gmailSource(overrides: Partial<Extract<Source, { kind: "gmail" }
     kind: "gmail",
     config: {
       users: ["ada@example.org", "grace@example.org"],
-      serviceAccountEmail: "backups@project.iam.gserviceaccount.com",
+      serviceAccountEmail: "backup@project.iam.gserviceaccount.com",
       serviceAccountClientId: "112233445566778899",
     },
     agent: null,

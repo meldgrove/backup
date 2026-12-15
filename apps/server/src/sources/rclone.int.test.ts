@@ -8,7 +8,7 @@ let directory: string;
 
 describe("rclone, with the real program", () => {
   beforeEach(async () => {
-    directory = await mkdtemp(path.join(os.tmpdir(), "backups-rclone-"));
+    directory = await mkdtemp(path.join(os.tmpdir(), "backup-rclone-"));
   });
   afterEach(async () => {
     await rm(directory, { recursive: true, force: true });

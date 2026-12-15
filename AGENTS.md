@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Meldgrove Backups backs up an organization's vital data (Meldgrove apps
+Meldgrove Backup backs up an organization's vital data (Meldgrove apps
 through their backup agent, Google Drive, Gmail, Personio, S3 buckets, GitHub,
 HubSpot and Notion) into one restic
 repository in S3-compatible storage. User documentation is in `docs/`;
@@ -18,7 +18,7 @@ npm workspaces, Node.js 26, strict TypeScript.
 - `apps/web`: Vite + React 19, TanStack Router and Query, Tailwind CSS 4
   with `@meldgrove/ui` (theme, components, the app frame, page layout,
   sign-in page, update button). US English.
-- `packages/shared` (`@backups/shared/*`): zod schemas of the API
+- `packages/shared` (`@backup/shared/*`): zod schemas of the API
   (`api/*.ts`), schedules and retention, error-report redaction.
 
 One Docker image runs every process: `APP_ROLE` = `all | web | worker | migrate`;

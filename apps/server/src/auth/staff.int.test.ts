@@ -41,7 +41,7 @@ const server = createServer((req, res) => {
     const now = Math.floor(Date.now() / 1000);
     const payload = {
       iss: issuer,
-      aud: "backups",
+      aud: "backup",
       sub: subject,
       nonce,
       iat: now,
@@ -108,7 +108,7 @@ async function apply(input: unknown) {
   const { review } = await staff(["plan"], input);
   return staff(["apply", "--review", review], input);
 }
-const policy = () => ({ issuer, clientId: "backups", mode: "local", maxAgeSeconds: 120 });
+const policy = () => ({ issuer, clientId: "backup", mode: "local", maxAgeSeconds: 120 });
 const groupPolicy = (source = "id_token") => ({ ...policy(), mode: "groups", source });
 const initial = () => ({ policy: groupPolicy(), admins: [{ email, subject }] });
 function configure(value: string) {
@@ -165,7 +165,7 @@ describe("staff sign-in and provider migration", () => {
     for (const claims of [
       { iss: issuer + "/other" },
       { aud: "other" },
-      { aud: ["backups", "other"] },
+      { aud: ["backup", "other"] },
       { azp: "other" },
       { nonce: "other" },
       { iat: now - 121 },

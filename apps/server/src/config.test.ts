@@ -22,7 +22,7 @@ describe("config", () => {
       configWith({ AUTH_SECRET: example, ENCRYPTION_KEY: exampleKey, NODE_ENV: "development" }),
     ).not.toThrow();
     expect(
-      configWith({ AUTH_SECRET: example, NODE_ENV: "development", APP_URL: "https://backups.example.org" }),
+      configWith({ AUTH_SECRET: example, NODE_ENV: "development", APP_URL: "https://backup.example.org" }),
     ).toThrow(/AUTH_SECRET: Replace the example value/);
     expect(
       configWith({ ENCRYPTION_KEY: exampleKey, NODE_ENV: "production", APP_URL: "http://localhost:3000" }),

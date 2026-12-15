@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdir, mkdtemp, readdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
-import { GITHUB_REPOSITORY, type GithubConfig, type SourceTest } from "@backups/shared/api/sources";
+import { GITHUB_REPOSITORY, type GithubConfig, type SourceTest } from "@backup/shared/api/sources";
 import { config } from "../config";
 import { redact } from "../restic/restic";
 import {

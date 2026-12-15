@@ -53,7 +53,7 @@ export const runSchema = z.object({
   id: idSchema,
   kind: runKindSchema,
   sourceId: idSchema.nullable(),
-  /** The source's name, "Meldgrove Backups" for `self`, "Repository upkeep" for `maintenance`. */
+  /** The source's name, "Meldgrove Backup" for `self`, "Repository upkeep" for `maintenance`. */
   sourceName: z.string(),
   /** The source's kind; null for `self` and `maintenance`. */
   sourceKind: runSourceKindSchema.nullable(),

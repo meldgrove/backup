@@ -1,10 +1,10 @@
-import type { Schedule } from "@backups/shared/api/schedule";
+import type { Schedule } from "@backup/shared/api/schedule";
 import {
   SOURCE_KIND_LABELS,
   sourceDeleteQuerySchema,
   sourceInputSchema,
   type Source,
-} from "@backups/shared/api/sources";
+} from "@backup/shared/api/sources";
 import { operator } from "../auth/principal";
 import { config } from "../config";
 import { getDb } from "../db/client";

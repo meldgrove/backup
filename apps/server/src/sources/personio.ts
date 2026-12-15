@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { PersonioConfig, SourceTest } from "@backups/shared/api/sources";
+import type { PersonioConfig, SourceTest } from "@backup/shared/api/sources";
 import { folderName, type FetchFailure, type OutlineItem, type OutlineSource } from "./outline";
 import { sourceSecret, type SourceRow } from "./service";
 
@@ -22,7 +22,7 @@ import { sourceSecret, type SourceRow } from "./service";
  *   documents/<id> <last>, <first>/<document id> <name>
  */
 
-const APP_ID = "MELDGROVE_BACKUPS";
+const APP_ID = "MELDGROVE_BACKUP";
 const PAGE_SIZE = 100;
 /** Personio allows 30 requests per second on v2 and 300 per minute on v1 employees; stay well below. */
 const MIN_INTERVAL_MS = 150;

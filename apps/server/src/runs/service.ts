@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, lt, sql, type SQL } from "drizzle-orm";
-import type { Run, RunDetail, RunKind, RunStats, RunStatus } from "@backups/shared/api/runs";
+import type { Run, RunDetail, RunKind, RunStats, RunStatus } from "@backup/shared/api/runs";
 import type { DbOrTx } from "../db/client";
 import { runs, sources } from "../db/schema";
 import { config } from "../config";
@@ -7,7 +7,7 @@ import { config } from "../config";
 /** Lines a run's log keeps; the first and the newest stay when it grows. */
 export const LOG_LIMIT = 400;
 
-export const SELF_NAME = "Meldgrove Backups";
+export const SELF_NAME = "Meldgrove Backup";
 export const MAINTENANCE_NAME = "Repository upkeep";
 
 type RunRow = typeof runs.$inferSelect;

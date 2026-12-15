@@ -105,7 +105,7 @@ async function expectEmptyCopy(files: Record<string, number>) {
 
 describe("backups through an outline, with the real restic", () => {
   beforeEach(async () => {
-    directory = await mkdtemp(path.join(os.tmpdir(), "backups-outline-"));
+    directory = await mkdtemp(path.join(os.tmpdir(), "backup-outline-"));
     repository = {
       url: path.join(directory, "repository"),
       accessKeyId: "",

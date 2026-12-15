@@ -3,7 +3,7 @@ import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Me } from "@backups/shared/api/users";
+import type { Me } from "@backup/shared/api/users";
 import { createAppRouter } from "@/router";
 import { appSource, IDS, run } from "@/test-fixtures";
 import { stubApi } from "@/test-utils";
@@ -15,7 +15,7 @@ afterEach(() => vi.unstubAllGlobals());
 function renderAt(path: string) {
   stubApi({
     "GET /me": { body: ME },
-    "GET /auth-config": { body: { appName: "Backups", providerName: "Keycloak" } },
+    "GET /auth-config": { body: { appName: "Backup", providerName: "Keycloak" } },
     [`GET /sources/${IDS.app}`]: { body: appSource() },
     [`GET /sources/${IDS.app}/snapshots`]: { body: { items: [] } },
     "GET /runs": { body: { items: [run()], total: 1 } },
@@ -84,7 +84,7 @@ describe("app frame", () => {
     expect(screen.getByRole("switch", { name: /single letters/ })).toBeChecked();
     expect(screen.getByRole("link", { name: /Meldgrove/ })).toHaveAttribute(
       "href",
-      "https://github.com/meldgrove/backups",
+      "https://github.com/meldgrove/backup",
     );
     const crumbs = screen.getByRole("navigation", { name: "Breadcrumbs" });
     expect(within(crumbs).getByText("My settings")).toBeInTheDocument();

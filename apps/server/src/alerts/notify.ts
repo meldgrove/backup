@@ -6,8 +6,8 @@ import {
   type Notifications,
   type NotificationsInput,
   type TestResult,
-} from "@backups/shared/api/notifications";
-import type { notificationsInputSchema } from "@backups/shared/api/notifications";
+} from "@backup/shared/api/notifications";
+import type { notificationsInputSchema } from "@backup/shared/api/notifications";
 import type { z } from "zod";
 import { config } from "../config";
 import type { Db, DbOrTx } from "../db/client";

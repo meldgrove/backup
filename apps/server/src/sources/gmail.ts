@@ -2,7 +2,7 @@ import { createHash, createPrivateKey, randomBytes, sign } from "node:crypto";
 import { mkdir, rename, rm, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { GMAIL_SCOPE, type GmailConfig, type SourceTest } from "@backups/shared/api/sources";
+import { GMAIL_SCOPE, type GmailConfig, type SourceTest } from "@backup/shared/api/sources";
 import { freeBytes, stagingDir, type FetchFailure, type OutlineItem, type OutlineSource } from "./outline";
 import { parseServiceAccountKey, sourceSecret, type ServiceAccountKey, type SourceRow } from "./service";
 

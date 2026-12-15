@@ -1,6 +1,6 @@
 # Adds a PostgreSQL 18 next to the application:
 #   docker compose -f compose.yaml -f compose.postgres.yaml up -d
-# Set DATABASE_URL=postgres://backups:<POSTGRES_PASSWORD>@postgres:5432/backups in .env.
+# Set DATABASE_URL=postgres://backup:<POSTGRES_PASSWORD>@postgres:5432/backup in .env.
 # The app backs up its own database every day (docs/deployment.md).
 
 services:
@@ -8,13 +8,13 @@ services:
     image: postgres:18
     restart: unless-stopped
     environment:
-      POSTGRES_USER: backups
+      POSTGRES_USER: ${POSTGRES_USER:-backup}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
-      POSTGRES_DB: backups
+      POSTGRES_DB: ${POSTGRES_DB:-backup}
     volumes:
       - postgres:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U backups -d backups"]
+      test: ["CMD-SHELL", 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
       interval: 5s
       timeout: 3s
       retries: 20

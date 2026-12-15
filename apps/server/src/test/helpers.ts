@@ -122,9 +122,9 @@ export async function leaveStaleLock(repository: Repository) {
 export const TEST_S3 = {
   endpoint: process.env.TEST_S3_ENDPOINT ?? "http://localhost:9114",
   region: "us-east-1",
-  bucket: process.env.TEST_S3_BUCKET ?? "backups",
-  accessKeyId: process.env.TEST_S3_ACCESS_KEY ?? "backups",
-  secretAccessKey: process.env.TEST_S3_SECRET_KEY ?? "backups-dev-secret",
+  bucket: process.env.TEST_S3_BUCKET ?? "backup",
+  accessKeyId: process.env.TEST_S3_ACCESS_KEY ?? "backup",
+  secretAccessKey: process.env.TEST_S3_SECRET_KEY ?? "backup-dev-secret",
 };
 
 /**

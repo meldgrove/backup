@@ -1,5 +1,5 @@
 {
-  "name": "@backups/server",
+  "name": "@backup/server",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -16,7 +16,7 @@
     "worker": "APP_ROLE=worker tsx --env-file-if-exists=../../.env.local --import ./src/instrument.ts src/main.ts"
   },
   "dependencies": {
-    "@backups/shared": "*",
+    "@backup/shared": "*",
     "@hono/node-server": "2.1.8",
     "@sentry/node": "11.12.0",
     "aws4fetch": "1.0.20",

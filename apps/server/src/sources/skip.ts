@@ -1,4 +1,4 @@
-import { skipSchema, VIDEO_FILE_TYPES, type Skip } from "@backups/shared/api/sources";
+import { skipSchema, VIDEO_FILE_TYPES, type Skip } from "@backup/shared/api/sources";
 
 /**
  * The files a source's settings leave out of its backups (Google Drive, S3

@@ -1,6 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import type { S3BucketConfig, SourceTest } from "@backups/shared/api/sources";
+import type { S3BucketConfig, SourceTest } from "@backup/shared/api/sources";
 import { freeBytes, outlineStateDir, stagingDir, type OutlineItem, type OutlineSource } from "./outline";
 import { copyListed, countRemote, listRemote, rclone, rcloneSummary, type Remote } from "./rclone";
 import { sourceSecret, type SourceRow } from "./service";

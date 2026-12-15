@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_RETENTION } from "@backups/shared/api/schedule";
+import { DEFAULT_RETENTION } from "@backup/shared/api/schedule";
 import { getDb } from "../db/client";
 import { sources } from "../db/schema";
 import { createUser, request, resetDatabase, setUpTarget, TEST_S3 } from "../test/helpers";
@@ -101,7 +101,7 @@ describe("the target", () => {
     const kit = await request("GET", "/api/v1/target/recovery-kit", { userId: admin.id });
     expect(kit.status).toBe(200);
     expect(kit.headers.get("content-disposition")).toMatch(
-      /attachment; filename="meldgrove-backups-recovery-kit-/,
+      /attachment; filename="meldgrove-backup-recovery-kit-/,
     );
     const text = kit.body as string;
     const password = /RESTIC_PASSWORD=(\S+)/.exec(text)?.[1];

@@ -181,9 +181,9 @@ async function exercise() {
   }
   // A verified email does not entitle an unfamiliar subject to this account.
   await signIn("alex", { subject: "unmapped", deny: true });
-  if (app === "backups") {
+  if (app === "backup") {
     await signIn("kim", { deny: true });
-    check(owner.user.isAdmin && (fresh || owner.user.id === previous.owner), "Lost Backups administrator");
+    check(owner.user.isAdmin && (fresh || owner.user.id === previous.owner), "Lost Backup administrator");
     const sources = await owner.api("/api/v1/sources");
     check(
       sources.items

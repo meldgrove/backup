@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { and, count, desc, eq, type SQL } from "drizzle-orm";
-import { runListQuerySchema, type RunList } from "@backups/shared/api/runs";
+import { runListQuerySchema, type RunList } from "@backup/shared/api/runs";
 import { getDb } from "../db/client";
 import { runs } from "../db/schema";
 import type { AppEnv } from "../http/env";

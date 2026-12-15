@@ -28,6 +28,7 @@ export function configured(policy: StaffPolicy) {
     return false;
   return (
     (policy.mode === "native") === settings.IAM_NATIVE &&
+    policy.pilot === (settings.IAM_ZITADEL_TOKEN ? settings.IAM_ORIGIN : undefined) &&
     settings.OIDC_ISSUER === policy.issuer &&
     settings.OIDC_CLIENT_ID === policy.clientId &&
     settings.OIDC_SCOPES.split(/\s+/).includes("openid") &&

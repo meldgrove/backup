@@ -11,13 +11,8 @@ const text = z
   .string()
   .min(1)
   .refine((value) => !value.includes("\0"));
-const login = z.object({
-  sid: text.max(255),
-  mg_rev: text,
-  mg_protected: z.literal(true),
-  auth_time: z.int().positive(),
-  groups: z.array(text),
-});
+const login = z.object({ sid: text.max(255), auth_time: z.int().positive() });
+const signedGrant = z.object({ mg_rev: text, mg_protected: z.literal(true), groups: z.array(text) });
 const status = z.discriminatedUnion("active", [
   z.object({ active: z.literal(false) }),
   z.object({
@@ -26,6 +21,8 @@ const status = z.discriminatedUnion("active", [
     sub: text,
     groups: z.array(text),
     protected: z.boolean().optional(),
+    issuer: text.optional(),
+    client_id: text.optional(),
   }),
 ]);
 
@@ -36,23 +33,38 @@ function fingerprint(revision: string, groups: string[]) {
     .digest("hex");
 }
 
-async function check(sub: string, rights: string, sid?: string) {
+async function check(sub: string, sid?: string) {
+  const { OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, IAM_ZITADEL_TOKEN, IAM_ORIGIN } = config();
+  const url = IAM_ZITADEL_TOKEN ? IAM_ORIGIN + "/pilot/status" : OIDC_ISSUER + "/native/status";
   try {
-    const { OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET } = config();
-    const response = await fetch(OIDC_ISSUER + "/native/status", {
+    const response = await fetch(url, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: {
+        "content-type": "application/json",
+        ...(IAM_ZITADEL_TOKEN && { authorization: "Bearer " + IAM_ZITADEL_TOKEN }),
+      },
       cache: "no-store",
       redirect: "error",
       signal: AbortSignal.timeout(4000),
-      body: JSON.stringify({ client_id: OIDC_CLIENT_ID, client_secret: OIDC_CLIENT_SECRET, sub, sid }),
+      body: JSON.stringify({
+        client_id: OIDC_CLIENT_ID,
+        sub,
+        sid,
+        ...(IAM_ZITADEL_TOKEN ? { issuer: OIDC_ISSUER } : { client_secret: OIDC_CLIENT_SECRET }),
+      }),
     });
-    if (!response.ok) return "unavailable";
-    const data = status.parse(await response.json());
+    if (!response.ok) return IAM_ZITADEL_TOKEN && response.status < 500 ? "changed" : "unavailable";
+    const parsed = status.safeParse(await response.json().catch(() => null));
+    if (!parsed.success) return IAM_ZITADEL_TOKEN ? "changed" : "unavailable";
+    const data = parsed.data;
     if (!data.active) return "inactive";
-    if (data.protected !== true || data.sub !== sub || fingerprint(data.revision, data.groups) !== rights)
+    if (
+      data.protected !== true ||
+      data.sub !== sub ||
+      (IAM_ZITADEL_TOKEN && (data.issuer !== OIDC_ISSUER || data.client_id !== OIDC_CLIENT_ID))
+    )
       return "changed";
-    return "active";
+    return { rights: fingerprint(data.revision, data.groups) };
   } catch {
     return "unavailable";
   }
@@ -62,19 +74,22 @@ async function check(sub: string, rights: string, sid?: string) {
 export async function nativeProof(token: string | undefined, claims: Record<string, unknown>, sub: string) {
   try {
     if (!token || decodeProtectedHeader(token).alg !== "RS256") return null;
-    const { sid, mg_rev, auth_time, groups } = login.parse(claims);
+    const { sid, auth_time } = login.parse(claims);
+    // ZITADEL authenticates the person. Only IAM supplies the pilot's access decision.
+    const grant = config().IAM_ZITADEL_TOKEN ? null : signedGrant.parse(claims);
     const checkedAt = new Date();
     if (auth_time * 1000 > checkedAt.getTime() + 30_000) return null;
     const authenticatedAt = new Date(Math.min(auth_time * 1000, checkedAt.getTime()));
     const expiresAt = new Date(authenticatedAt.getTime() + config().SESSION_HOURS * 3600_000);
     if (!(expiresAt > checkedAt)) return null;
-    const rights = fingerprint(mg_rev, groups);
-    if ((await check(sub, rights, sid)) !== "active") return null;
+    const result = await check(sub, sid);
+    if (typeof result === "string" || (grant && result.rights !== fingerprint(grant.mg_rev, grant.groups)))
+      return null;
     return {
       oidcSid: sid,
       authenticatedAt,
       expiresAt,
-      nativeRights: rights,
+      nativeRights: result.rights,
       nativeCheckedAt: checkedAt,
       nativeLogoutHint: encryptSecret(token),
     };
@@ -111,7 +126,7 @@ export async function recheckNative(
   const deadline = nativeExpiry(checkedAt, active.policy);
   if (start.getTime() < checkedAt.getTime() + Math.min(300_000, active.policy.maxAgeSeconds * 500))
     return true;
-  const result = await check(sub, rights, session?.sid ?? undefined);
+  const result = await check(sub, session?.sid ?? undefined);
   if (result === "unavailable") return Date.now() < deadline;
   if (session && result === "inactive") {
     // An ended browser session does not disable other devices.
@@ -131,7 +146,7 @@ export async function recheckNative(
       .where(and(eq(users.id, userId), eq(users.isAdmin, true), eq(users.nativeRights, rights)))
       .for("update");
     if (!person?.checked) return false;
-    if (result !== "active") {
+    if (typeof result === "string" || result.rights !== rights) {
       if (person.checked <= start) await revokeNative(tx, userId);
       return false;
     }

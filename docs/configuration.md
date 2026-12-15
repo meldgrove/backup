@@ -95,6 +95,21 @@ stop at this limit after the last successful check. New sign-ins need IAM.
 A change to IAM groups or access revision ends the previous access.
 Backup agents and scheduled jobs use separate credentials and keep running.
 
+### Isolated ZITADEL pilot
+
+Only the disposable local pilot uses these settings. Start with an empty
+database, `IAM_NATIVE=1` and the reviewed administrator mapping above. Set
+`APP_URL=https://backup.localhost`, `OIDC_ISSUER=https://login.localhost`
+and `IAM_ORIGIN=https://iam.localhost` with the same HTTPS port on all three.
+Give Backup its own read-only `IAM_ZITADEL_TOKEN` of 64 lowercase hex
+characters, independent of the OIDC client secret. The staff review pins
+the pilot origin. Switching an existing installation is blocked.
+
+Backup requests `openid profile email` from ZITADEL. At sign-in and on
+rechecks, IAM's `/pilot/status` must confirm the issuer, client, subject
+and protected recovery. Only IAM supplies the access revision and groups.
+The session limits and local administrator review above still apply.
+
 ### Review and assign administrators
 
 1. Run `docker compose exec -T web cli staff status` in a private terminal.

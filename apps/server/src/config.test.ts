@@ -66,6 +66,32 @@ describe("config", () => {
     expect(configWith({ ...native, IAM_NATIVE: "true" })).toThrow(/IAM_NATIVE/);
   });
 
+  it("restricts the ZITADEL pilot to a separate credential and three local HTTPS origins", () => {
+    const pilot = {
+      APP_URL: "https://backup.localhost:9443",
+      IAM_NATIVE: "1",
+      OIDC_ISSUER: "https://login.localhost:9443",
+      IAM_ORIGIN: "https://iam.localhost:9443",
+      IAM_ZITADEL_TOKEN: "a".repeat(64),
+      OIDC_CLIENT_SECRET: "separate",
+      ADMIN_GROUPS: "",
+      SUPERADMIN_GROUPS: "",
+    };
+    expect(configWith(pilot)().OIDC_SCOPES).toBe("openid profile email");
+    for (const override of [
+      { IAM_NATIVE: "0" },
+      { IAM_ORIGIN: "" },
+      { IAM_ZITADEL_TOKEN: "" },
+      { IAM_ZITADEL_TOKEN: "short" },
+      { OIDC_CLIENT_SECRET: pilot.IAM_ZITADEL_TOKEN },
+      { APP_URL: "https://backup.localhost:9444" },
+      { OIDC_ISSUER: "https://login.example.invalid:9443" },
+      { IAM_ORIGIN: pilot.IAM_ORIGIN + "/" },
+      { IAM_ORIGIN: "https://iam.localhost.example.invalid:9443" },
+    ])
+      expect(configWith({ ...pilot, ...override })).toThrow(/IAM_ZITADEL_TOKEN/);
+  });
+
   it("requires a separate superadmin group", () => {
     expect(configWith({ ADMIN_GROUPS: "/staff, /admins", SUPERADMIN_GROUPS: "/admins" })).toThrow(
       /SUPERADMIN_GROUPS/,

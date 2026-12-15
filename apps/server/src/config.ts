@@ -91,6 +91,8 @@ const schema = z
     OIDC_CLIENT_SECRET: z.string().min(1),
     /** A fresh installation can select IAM passkeys as its only sign-in provider. */
     IAM_NATIVE: withDefault(z.enum(["0", "1"]), "0").transform((value) => value === "1"),
+    IAM_ORIGIN: optional(z.string()),
+    IAM_ZITADEL_TOKEN: optional(z.string().regex(/^[a-f0-9]{64}$/)),
     OIDC_PROVIDER_NAME: withDefault(z.string().max(40), "single sign-on"),
     OIDC_SCOPES: withDefault(z.string(), "openid email profile"),
     /** The claim with a person's groups, for ADMIN_GROUPS. A dotted name reads a nested claim. */
@@ -140,6 +142,23 @@ const schema = z
     SENTRY_TRACES_SAMPLE_RATE: withDefault(z.coerce.number().min(0).max(1), 0),
   })
   .superRefine((value, ctx) => {
+    if (value.IAM_ZITADEL_TOKEN || (value.IAM_NATIVE && value.IAM_ORIGIN)) {
+      const port = URL.parse(value.OIDC_ISSUER)?.port;
+      const suffix = port ? ":" + port : "";
+      if (
+        !value.IAM_NATIVE ||
+        !value.IAM_ZITADEL_TOKEN ||
+        value.IAM_ZITADEL_TOKEN === value.OIDC_CLIENT_SECRET ||
+        value.OIDC_ISSUER !== "https://login.localhost" + suffix ||
+        value.APP_URL !== "https://backup.localhost" + suffix ||
+        value.IAM_ORIGIN !== "https://iam.localhost" + suffix
+      )
+        ctx.addIssue({
+          code: "custom",
+          path: ["IAM_ZITADEL_TOKEN"],
+          message: "Only for the isolated local ZITADEL pilot with IAM_NATIVE and IAM_ORIGIN",
+        });
+    }
     if (value.IAM_NATIVE) {
       for (const key of ["OIDC_ISSUER", "APP_URL"] as const) {
         const url = URL.parse(value[key]);
@@ -216,7 +235,7 @@ export function config(): Config {
   cached = {
     ...value,
     ...(value.IAM_NATIVE && {
-      OIDC_SCOPES: "openid profile email groups",
+      OIDC_SCOPES: value.IAM_ZITADEL_TOKEN ? "openid profile email" : "openid profile email groups",
       SESSION_HOURS: Math.min(value.SESSION_HOURS, 12),
     }),
     APP_URL: value.APP_URL.replace(/\/+$/, ""),

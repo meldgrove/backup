@@ -48,6 +48,7 @@ export type StaffPolicy = {
   mode: "local" | "groups" | "native";
   source?: "id_token" | "userinfo";
   pilot?: string;
+  bundled?: { origin: string; appOrigin: string };
   maxAgeSeconds: number;
   directory: string | null;
 };

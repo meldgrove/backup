@@ -38,16 +38,22 @@ async function signingKeys(issuer: string) {
 }
 
 async function verify(token: string) {
-  const { OIDC_ISSUER: issuer, OIDC_CLIENT_ID: audience } = config();
-  const { payload } = await jwtVerify(token, await signingKeys(issuer), {
+  const { OIDC_ISSUER: issuer, OIDC_CLIENT_ID: audience, IAM_BUNDLED } = config();
+  const { payload, protectedHeader } = await jwtVerify(token, await signingKeys(issuer), {
     issuer,
     audience,
     algorithms: ["RS256"],
-    typ: "logout+jwt",
+    typ: IAM_BUNDLED ? undefined : "logout+jwt",
     requiredClaims: ["iat", "jti", "sub"],
     maxTokenAge: "2 minutes",
     clockTolerance: 5,
   });
+  if (IAM_BUNDLED) {
+    const { typ } = protectedHeader;
+    if (typ !== undefined && !["JWT", "logout+jwt"].includes(typ)) throw new Error("Invalid logout type");
+    const id = z.string().regex(/^\d{1,32}$/);
+    return logout.extend({ sub: id, sid: id, exp: z.int().gt(Date.now() / 1000) }).parse(payload);
+  }
   return logout.parse(payload);
 }
 

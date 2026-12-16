@@ -38,6 +38,9 @@ tokens. Register the callback above.
 | Variable             | Default                | Meaning                                                                                  |
 | -------------------- | ---------------------- | ---------------------------------------------------------------------------------------- |
 | `IAM_NATIVE`         | `0`                    | Use `1` for IAM passkeys on a new installation. Leave existing installations on `0`.     |
+| `IAM_BUNDLED`        | `0`                    | Use `1` with `IAM_NATIVE=1` for the IAM bundle with ZITADEL on a new installation.       |
+| `IAM_ORIGIN`         |                        | The separate HTTPS origin for IAM status checks when ZITADEL is the issuer.              |
+| `IAM_ZITADEL_TOKEN`  |                        | Dedicated IAM status token for Backup. Keep separate from the OIDC client secret.        |
 | `ADMIN_GROUPS`       |                        | Comma-separated exact names, e.g. `/backup-admins`. For ordinary admins in group mode.   |
 | `SUPERADMIN_GROUPS`  |                        | Dedicated groups, e.g. `/backup-superadmins`. A mapped member qualifies as a superadmin. |
 | `OIDC_GROUPS_CLAIM`  | `groups`               | Array of group names. A dotted name reads a nested claim.                                |
@@ -95,10 +98,51 @@ stop at this limit after the last successful check. New sign-ins need IAM.
 A change to IAM groups or access revision ends the previous access.
 Backup agents and scheduled jobs use separate credentials and keep running.
 
+### Bundled ZITADEL on a new installation
+
+Use an empty database. Register a confidential Backup client with
+ZITADEL in the IAM bundle. Use the same three URLs, S256 PKCE,
+`client_secret_post` and RS256 as above. Backup requests
+`openid profile email`. Keep the back-channel URL reachable from ZITADEL.
+
+Set these values in Compose or Coolify before reviewing administrators.
+Use three different HTTPS domain names without a path, trailing slash or
+port. Supply the same client ID to IAM and Backup. Store the ZITADEL
+client secret and the dedicated IAM token in the deployment's private
+settings. The token must be 64 random lowercase hex characters unique to
+Backup.
+
+```dotenv
+APP_URL=https://backup.example.org
+IAM_NATIVE=1
+IAM_BUNDLED=1
+IAM_ORIGIN=https://iam.example.org
+IAM_ZITADEL_TOKEN=REPLACE
+OIDC_ISSUER=https://login.example.org
+OIDC_CLIENT_ID=REPLACE
+OIDC_CLIENT_SECRET=REPLACE
+OIDC_PROVIDER_NAME=IAM
+ADMIN_GROUPS=
+SUPERADMIN_GROUPS=
+```
+
+Review and apply the native policy above **before configuring the backup
+target, notifications or sources**. Replace the client ID and use the
+verified numeric ZITADEL subject for each administrator. IAM must approve
+the person for Backup and confirm protected recovery. During sign-in and
+browser checks, IAM also confirms the current passkey session. Backup
+calls `POST /api/v1/bundled/status` on IAM. The same session limits apply.
+
+The review records the origins and client ID. Changing them or switching
+to another sign-in mode locks administrator access. The credentials can
+rotate without changing the mapping. For direct sign-in or the native
+IAM issuer, leave `IAM_BUNDLED` off and the IAM origin and token empty.
+
 ### Isolated ZITADEL pilot
 
 Only the disposable local pilot uses these settings. Start with an empty
-database, `IAM_NATIVE=1` and the reviewed administrator mapping above. Set
+database, `IAM_NATIVE=1`, `IAM_BUNDLED=0` and the reviewed administrator
+mapping above. Set
 `APP_URL=https://backup.localhost`, `OIDC_ISSUER=https://login.localhost`
 and `IAM_ORIGIN=https://iam.localhost` with the same HTTPS port on all three.
 Give Backup its own read-only `IAM_ZITADEL_TOKEN` of 64 lowercase hex

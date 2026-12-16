@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import { z } from "zod";
 
 /**
@@ -25,6 +26,19 @@ const EXAMPLE_SECRETS = new Set([
   "development-secret-development-secret",
   "ZGV2ZWxvcG1lbnQta2V5LWRldmVsb3BtZW50LWtleSE=",
 ]);
+
+function canonicalOrigin(value: string | undefined) {
+  const url = value && URL.parse(value);
+  if (!url || url.origin !== value || url.protocol !== "https:" || url.port) return false;
+  const { hostname } = url;
+  return (
+    !isIP(hostname) &&
+    hostname !== "localhost" &&
+    !hostname.endsWith(".localhost") &&
+    hostname.length <= 253 &&
+    hostname.split(".").every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))
+  );
+}
 
 const schema = z
   .object({
@@ -91,6 +105,7 @@ const schema = z
     OIDC_CLIENT_SECRET: z.string().min(1),
     /** A fresh installation can select IAM passkeys as its only sign-in provider. */
     IAM_NATIVE: withDefault(z.enum(["0", "1"]), "0").transform((value) => value === "1"),
+    IAM_BUNDLED: withDefault(z.enum(["0", "1"]), "0").transform((value) => value === "1"),
     IAM_ORIGIN: optional(z.string()),
     IAM_ZITADEL_TOKEN: optional(z.string().regex(/^[a-f0-9]{64}$/)),
     OIDC_PROVIDER_NAME: withDefault(z.string().max(40), "single sign-on"),
@@ -142,7 +157,24 @@ const schema = z
     SENTRY_TRACES_SAMPLE_RATE: withDefault(z.coerce.number().min(0).max(1), 0),
   })
   .superRefine((value, ctx) => {
-    if (value.IAM_ZITADEL_TOKEN || (value.IAM_NATIVE && value.IAM_ORIGIN)) {
+    if (value.IAM_BUNDLED) {
+      // Check the original values too. URL validation can trim whitespace.
+      const origins = [process.env.APP_URL, process.env.OIDC_ISSUER, value.IAM_ORIGIN];
+      if (
+        !value.IAM_NATIVE ||
+        !value.IAM_ZITADEL_TOKEN ||
+        !value.OIDC_CLIENT_ID.trim() ||
+        !value.OIDC_CLIENT_SECRET.trim() ||
+        value.IAM_ZITADEL_TOKEN === value.OIDC_CLIENT_SECRET.trim() ||
+        !origins.every(canonicalOrigin) ||
+        new Set(origins).size !== 3
+      )
+        ctx.addIssue({
+          code: "custom",
+          path: ["IAM_BUNDLED"],
+          message: "Use IAM_NATIVE=1, a dedicated IAM_ZITADEL_TOKEN and three distinct HTTPS origins",
+        });
+    } else if (value.IAM_ZITADEL_TOKEN || (value.IAM_NATIVE && value.IAM_ORIGIN)) {
       const port = URL.parse(value.OIDC_ISSUER)?.port;
       const suffix = port ? ":" + port : "";
       if (

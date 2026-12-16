@@ -34,8 +34,15 @@ function fingerprint(revision: string, groups: string[]) {
 }
 
 async function check(sub: string, sid?: string) {
-  const { OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, IAM_ZITADEL_TOKEN, IAM_ORIGIN } = config();
-  const url = IAM_ZITADEL_TOKEN ? IAM_ORIGIN + "/pilot/status" : OIDC_ISSUER + "/native/status";
+  const { OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, IAM_ZITADEL_TOKEN, IAM_ORIGIN, IAM_BUNDLED } =
+    config();
+  if (IAM_BUNDLED && (!/^\d{1,32}$/.test(sub) || (sid !== undefined && !/^\d{1,32}$/.test(sid))))
+    return "changed";
+  const url = IAM_BUNDLED
+    ? IAM_ORIGIN + "/api/v1/bundled/status"
+    : IAM_ZITADEL_TOKEN
+      ? IAM_ORIGIN + "/pilot/status"
+      : OIDC_ISSUER + "/native/status";
   try {
     const response = await fetch(url, {
       method: "POST",
@@ -61,6 +68,7 @@ async function check(sub: string, sid?: string) {
     if (
       data.protected !== true ||
       data.sub !== sub ||
+      (IAM_BUNDLED && !/^\d+:\d+$/.test(data.revision)) ||
       (IAM_ZITADEL_TOKEN && (data.issuer !== OIDC_ISSUER || data.client_id !== OIDC_CLIENT_ID))
     )
       return "changed";
@@ -75,7 +83,11 @@ export async function nativeProof(token: string | undefined, claims: Record<stri
   try {
     if (!token || decodeProtectedHeader(token).alg !== "RS256") return null;
     const { sid, auth_time } = login.parse(claims);
-    // ZITADEL authenticates the person. Only IAM supplies the pilot's access decision.
+    if (config().IAM_BUNDLED) {
+      const { iat, exp } = z.object({ iat: z.int().positive(), exp: z.int().positive() }).parse(claims);
+      if (auth_time > iat || exp * 1000 <= Date.now()) return null;
+    }
+    // ZITADEL authenticates the person. Only IAM supplies the access decision.
     const grant = config().IAM_ZITADEL_TOKEN ? null : signedGrant.parse(claims);
     const checkedAt = new Date();
     if (auth_time * 1000 > checkedAt.getTime() + 30_000) return null;
@@ -171,6 +183,7 @@ export async function recheckNative(
 export function liveNativeSession(active: { id: string; policy: StaffPolicy }) {
   return and(
     eq(users.nativeRights, sessions.nativeRights),
+    gt(sessions.authenticatedAt, new Date(Date.now() - 12 * 3600_000)),
     gt(sessions.nativeCheckedAt, new Date(Date.now() - active.policy.maxAgeSeconds * 1000)),
     // A callback already in flight can finish after a signed logout deleted this browser's rows.
     sql`not exists(select 1 from ${nativeLogouts}

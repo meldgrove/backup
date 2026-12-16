@@ -9,6 +9,9 @@ import { getDb, type Tx } from "../db/client";
 import {
   accounts,
   sessions,
+  settings,
+  sources,
+  switcherPairs,
   staffRevisions,
   users,
   verifications,
@@ -70,22 +73,27 @@ async function review(
   people: Awaited<ReturnType<typeof roster>>,
   current: typeof staffRevisions.$inferSelect | undefined,
 ) {
-  const policy = {
+  const { IAM_BUNDLED, IAM_ZITADEL_TOKEN, IAM_ORIGIN, APP_URL } = config();
+  const policy: StaffPolicy = {
     ...input.policy,
-    ...(config().IAM_ZITADEL_TOKEN && { pilot: config().IAM_ORIGIN }),
+    ...(IAM_BUNDLED
+      ? { bundled: { origin: IAM_ORIGIN!, appOrigin: APP_URL } }
+      : IAM_ZITADEL_TOKEN && { pilot: IAM_ORIGIN }),
     directory: input.policy.mode === "groups" ? directoryFingerprint() : null,
   };
   if (!configured(policy)) throw refused("Check the configured provider, client and group rules.");
   if (
     (policy.mode === "native" || current?.policy.mode === "native") &&
-    (current
-      ? current.policy.mode !== policy.mode ||
-        current.policy.issuer !== policy.issuer ||
-        current.policy.pilot !== policy.pilot ||
-        current.policy.clientId !== policy.clientId
-      : people.length > 0)
+    (current ? current.policy.mode !== policy.mode || !configured(current.policy) : people.length > 0)
   )
     throw refused("IAM passkeys require a fresh installation and its original issuer and client.");
+  if (IAM_BUNDLED && !current) {
+    // The worker can create a schedule before the first staff review.
+    const populated = await tx.execute(sql`select 1 where exists(select from ${staffRevisions})
+      or exists(select from ${sources}) or exists(select from ${switcherPairs})
+      or exists(select from ${settings} where key in ('target', 'notifications', 'maintenance'))`);
+    if (populated.rowCount) throw refused("Review bundled sign-in before configuring a new installation.");
+  }
   if (!current && !input.admins.length) throw refused("Assign an initial administrator.");
   const byId = new Map(people.map((person) => [person.id, person]));
   const knownEmails = new Set(people.map((person) => person.email.toLowerCase()));
@@ -95,6 +103,8 @@ async function review(
     throw refused("Unknown or duplicate unassigned user.");
   const subjects = new Map<string, string | null>();
   for (const admin of input.admins) {
+    if (IAM_BUNDLED && !/^\d{1,32}$/.test(admin.subject))
+      throw refused("Review each numeric ZITADEL subject.");
     if (policy.mode === "native" && !admin.role)
       throw refused("Review an explicit role for each IAM administrator.");
     if (admin.role && policy.mode === "groups") throw refused("Assign group roles at the provider.");

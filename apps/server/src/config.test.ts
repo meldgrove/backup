@@ -92,6 +92,57 @@ describe("config", () => {
       expect(configWith({ ...pilot, ...override })).toThrow(/IAM_ZITADEL_TOKEN/);
   });
 
+  it("requires explicit bundled mode, dedicated credentials and three distinct HTTPS origins", () => {
+    const bundle = {
+      APP_URL: "https://backup.example.invalid",
+      IAM_NATIVE: "1",
+      IAM_BUNDLED: "1",
+      OIDC_ISSUER: "https://login.example.invalid",
+      IAM_ORIGIN: "https://iam.example.invalid",
+      IAM_ZITADEL_TOKEN: "a".repeat(64),
+      OIDC_CLIENT_SECRET: "separate",
+      ADMIN_GROUPS: "",
+      SUPERADMIN_GROUPS: "",
+      SESSION_HOURS: "48",
+    };
+    expect(configWith(bundle)()).toMatchObject({
+      IAM_BUNDLED: true,
+      OIDC_SCOPES: "openid profile email",
+      SESSION_HOURS: 12,
+    });
+    for (const change of [
+      { IAM_NATIVE: "0" },
+      { IAM_BUNDLED: "0" },
+      { IAM_BUNDLED: "true" },
+      { IAM_ORIGIN: "" },
+      { IAM_ZITADEL_TOKEN: "" },
+      { IAM_ZITADEL_TOKEN: "A".repeat(64) },
+      { OIDC_CLIENT_SECRET: bundle.IAM_ZITADEL_TOKEN },
+      { APP_URL: bundle.OIDC_ISSUER },
+      { IAM_ORIGIN: bundle.OIDC_ISSUER },
+      { IAM_ORIGIN: bundle.APP_URL },
+      { SUPERADMIN_GROUPS: "owners" },
+    ])
+      expect(configWith({ ...bundle, ...change })).toThrow();
+    for (const host of [
+      "http://login.example.invalid",
+      "https://login.example.invalid:444",
+      "https://user@login.example.invalid",
+      "https://login.example.invalid/",
+      "https://login.example.invalid?query",
+      "https://login.example.invalid#fragment",
+      "https://127.0.0.1",
+      "https://[::1]",
+      "https://localhost",
+      "https://login.localhost",
+      "https://iam.localhost.",
+      " https://example.invalid",
+    ]) {
+      for (const key of ["APP_URL", "IAM_ORIGIN", "OIDC_ISSUER"])
+        expect(configWith({ ...bundle, [key]: host })).toThrow();
+    }
+  });
+
   it("requires a separate superadmin group", () => {
     expect(configWith({ ADMIN_GROUPS: "/staff, /admins", SUPERADMIN_GROUPS: "/admins" })).toThrow(
       /SUPERADMIN_GROUPS/,

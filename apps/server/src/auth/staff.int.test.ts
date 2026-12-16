@@ -6,10 +6,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { DEFAULT_RETENTION } from "@backup/shared/api/schedule";
 import { expiredSwitchGroups, switchAccess, switchIdentity } from "../switch-access";
 import { runCli } from "../cli/main";
-import { resetConfigForTests } from "../config";
+import { config, resetConfigForTests } from "../config";
 import { getDb } from "../db/client";
-import { accounts, auditLog, sessions, users } from "../db/schema";
+import { accounts, auditLog, sessions, settings, staffRevisions, users } from "../db/schema";
 import { createUser, request, resetDatabase, testApp } from "../test/helpers";
+import { currentPolicy } from "./policy";
 import { resetAuthForTests } from "./auth";
 
 // Run the actual Better Auth callback with a local, signed provider. Its
@@ -84,6 +85,7 @@ const server = createServer((req, res) => {
 });
 const start = () =>
   request("POST", "/api/auth/sign-in/social", {
+    headers: { origin: config().APP_URL },
     body: { provider: "oidc", callbackURL: "/", errorCallbackURL: "/sign-in", disableRedirect: true },
   });
 const cookies = (headers: Headers) =>
@@ -145,6 +147,17 @@ function configureNative() {
   overrides = { sid: "first", auth_time: now(), mg_rev: "grant", mg_protected: true };
   nativeStatus = { active: true, protected: true, sub: subject, revision: "grant", groups };
 }
+const appOrigin = "https://backup.example.invalid";
+const iamOrigin = "https://iam.example.invalid";
+const credential = "a".repeat(64);
+function configureBundled() {
+  vi.stubEnv("APP_URL", appOrigin);
+  vi.stubEnv("IAM_BUNDLED", "1");
+  vi.stubEnv("IAM_ORIGIN", iamOrigin);
+  vi.stubEnv("IAM_ZITADEL_TOKEN", credential);
+  configureNative();
+}
+
 async function ageCheck(minutes: number) {
   const nativeCheckedAt = new Date(Date.now() - minutes * 60_000);
   await getDb().update(sessions).set({ nativeCheckedAt });
@@ -200,6 +213,162 @@ describe("staff sign-in and provider migration", () => {
     await createUser();
     await staff(["plan"], nativePlan(), 1);
   });
+  it("pins the bundled authority at review and refuses changes to a populated installation", async ({
+    onTestFinished,
+  }) => {
+    const local = issuer;
+    onTestFinished(() => {
+      issuer = local;
+      vi.unstubAllEnvs();
+    });
+    issuer = "https://login.example.invalid";
+    configureBundled();
+    const db = getDb();
+    const input = { ...nativePlan(), admins: [{ email, subject: "123", role: "superadmin" }] };
+    await staff(["plan"], nativePlan(), 1);
+    await db.insert(settings).values({ key: "target", value: {} });
+    await staff(["plan"], input, 1);
+    await db.delete(settings);
+    await db.insert(settings).values({ key: "upkeep_schedule", value: {} });
+    const { review } = await staff(["plan"], input);
+    vi.stubEnv("IAM_ORIGIN", "https://other.example.invalid");
+    configure(issuer);
+    await staff(["apply", "--review", review], input, 1);
+    configureBundled();
+    await apply(input);
+    const [active] = await db.select().from(staffRevisions);
+    expect(active?.policy.bundled).toEqual({ origin: iamOrigin, appOrigin });
+    expect(JSON.stringify(active?.policy)).not.toContain(credential);
+    const [person] = await db.select().from(users);
+    const next = { ...input, admins: [{ userId: person!.id, subject: "123", role: "superadmin" }] };
+    await staff(["plan"], next);
+    for (const change of [
+      { IAM_ORIGIN: "https://other.example.invalid" },
+      { APP_URL: "https://other.example.invalid" },
+      { IAM_BUNDLED: "0", IAM_ZITADEL_TOKEN: "", IAM_ORIGIN: "" },
+    ]) {
+      configureBundled();
+      for (const [key, value] of Object.entries(change)) vi.stubEnv(key, value);
+      configure(issuer);
+      expect(await currentPolicy(db)).toBeNull();
+      await staff(["plan"], next, 1);
+    }
+    await resetDatabase();
+    configureBundled();
+    await createUser();
+    await staff(["plan"], input, 1);
+  });
+
+  it("accepts only a verified bundled browser and checks IAM on revalidation", async ({ onTestFinished }) => {
+    const local = issuer;
+    const send = globalThis.fetch;
+    onTestFinished(() => {
+      issuer = local;
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    });
+    issuer = "https://login.example.invalid";
+    configureBundled();
+    const sub = "123",
+      sid = "456";
+    const auth_time = now() - 60;
+    const valid = { sub, sid, auth_time };
+    const approved = {
+      issuer,
+      sub,
+      client_id: "backup",
+      revision: "123:2",
+      groups: [],
+      protected: true,
+      active: true,
+    };
+    let status: unknown = approved;
+    const checks: unknown[] = [];
+    // Only the transport is local. Better Auth still verifies the issuer,
+    // PKCE flow, nonce and signed ID token before calling IAM.
+    const transport: typeof fetch = async (input, init) => {
+      const req = new Request(input, init);
+      const url = new URL(req.url);
+      if (url.origin === issuer) {
+        return send(local + url.pathname, {
+          method: req.method,
+          headers: req.headers,
+          body: req.method === "POST" ? await req.text() : undefined,
+        });
+      }
+      expect(req.url).toBe(iamOrigin + "/api/v1/bundled/status");
+      expect(req.method).toBe("POST");
+      expect(req.headers.get("authorization")).toBe("Bearer " + credential);
+      expect(req.redirect).toBe("error");
+      checks.push(await req.json());
+      return status ? Response.json(status) : new Response(null, { status: 503 });
+    };
+    vi.stubGlobal("fetch", transport);
+    await apply({ ...nativePlan(), admins: [{ email, subject: sub, role: "superadmin" }] });
+    for (const extra of [
+      { sid: undefined },
+      { sid: "wrong" },
+      { auth_time: now() - 43_201 },
+      { iat: auth_time - 1 },
+    ]) {
+      overrides = { ...valid, ...extra };
+      expect((await login()).status).toBe(401);
+    }
+    overrides = valid;
+    badSignature = true;
+    expect((await login()).status).toBe(401);
+    expect(checks).toHaveLength(0);
+    badSignature = false;
+    for (const invalid of [
+      { issuer: iamOrigin },
+      { sub: "234" },
+      { client_id: "other" },
+      { protected: false },
+      { active: false },
+      { revision: "bad" },
+      { groups: undefined },
+    ]) {
+      status = { ...approved, ...invalid };
+      expect((await login()).status).toBe(401);
+    }
+    status = null;
+    expect((await login()).status).toBe(401);
+    status = approved;
+    const cookie = await (await pending())();
+    expect((await me(cookie)).body).toMatchObject({ isSuperadmin: true });
+    const [session] = await getDb().select().from(sessions);
+    expect(session?.expiresAt.getTime()).toBe((auth_time + 43_200) * 1000);
+    expect(checks.at(-1)).toEqual({ issuer, client_id: "backup", sub, sid });
+    await ageCheck(14);
+    status = null;
+    expect((await me(cookie)).status).toBe(200);
+    await ageCheck(15);
+    expect((await me(cookie)).status).toBe(401);
+    expect(checks.at(-1)).toEqual({ issuer, client_id: "backup", sub, sid });
+    status = { ...approved, revision: "123:3" };
+    expect((await me(cookie)).status).toBe(401);
+    expect(await getDb().$count(sessions)).toBe(0);
+    status = approved;
+    const next = await (await pending())();
+    for (const change of [
+      { sid: undefined },
+      { sid: "bad" },
+      { sub: "bad" },
+      { exp: undefined },
+      { iat: now() - 400 },
+      { aud: "other" },
+      { iss: iamOrigin },
+      { nonce: "unexpected" },
+      { events: {} },
+    ])
+      expect((await notify(signedLogout({ sub, sid, ...change }, "JWT"))).status).toBe(400);
+    expect((await notify(signedLogout({ sub, sid }, "at+jwt"))).status).toBe(400);
+    expect((await notify(signedLogout({ sub, sid: "789" }, "JWT"))).status).toBe(200);
+    expect((await me(next)).status).toBe(200);
+    expect((await notify(signedLogout({ sub, sid }, "JWT"))).status).toBe(200);
+    expect((await me(next)).status).toBe(401);
+  });
+
   it("permits small clock differences without extending freshness or the session", async () => {
     configureNative();
     await apply(nativePlan());

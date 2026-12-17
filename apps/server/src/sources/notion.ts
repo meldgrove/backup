@@ -331,12 +331,23 @@ const SEPARATE = new Set(["child_page", "child_database", "unsupported"]);
  * databases are items of their own. Throws when any of them cannot be read:
  * a page is saved completely or not at all.
  */
-async function readTree(client: NotionClient, id: string, depth = 0): Promise<NotionObject[]> {
-  const blocks = await client.children(id);
+async function readTree(client: NotionClient, parent: NotionObject, depth = 0): Promise<NotionObject[]> {
+  let blocks: NotionObject[];
+  try {
+    blocks = await client.children(parent.id);
+  } catch (error) {
+    // Notion can return 404 for a synced copy even when the original is readable.
+    if (parent.type !== "synced_block" || !(error instanceof NotionError) || error.status !== 404)
+      throw error;
+    const synced = parent.synced_block as { synced_from?: { block_id?: unknown } | null } | undefined;
+    const original = synced?.synced_from?.block_id;
+    if (typeof original !== "string" || !ID.test(original) || original === parent.id) throw error;
+    blocks = await client.children(original);
+  }
   for (const block of blocks) {
     if (!block.has_children || SEPARATE.has(block.type ?? "")) continue;
     if (depth >= MAX_DEPTH) throw new IncompleteError("its blocks are nested too deeply");
-    block.children = await readTree(client, block.id, depth + 1);
+    block.children = await readTree(client, block, depth + 1);
   }
   return blocks;
 }
@@ -413,7 +424,7 @@ async function completeProperties(client: NotionClient, page: NotionObject) {
 async function readPage(client: NotionClient, id: string, page?: NotionObject): Promise<PageRead> {
   const full = page ?? (await client.page(id));
   await completeProperties(client, full);
-  const blocks = await readTree(client, id);
+  const blocks = await readTree(client, full);
   return { page: full, blocks };
 }
 

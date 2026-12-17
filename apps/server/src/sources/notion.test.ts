@@ -533,6 +533,28 @@ describe("the Notion source", () => {
     expect(pathsOf(listing)).not.toContain(`pages/${C}/page.json`);
   });
 
+  it("reads a synced block's original when the copy's children return 404", async () => {
+    const fake = fakeNotion();
+    const synced = { synced_from: { type: "block_id", block_id: F } };
+    fake.state.children[A] = [block(E, "synced_block", synced, true)];
+    fake.state.children[F] = [block(TOGGLE, "toggle", { rich_text: [] }, true)];
+
+    const listing = await outlineOf(fake).outline.list(new Map());
+    expect(listing.warnings).toEqual([]);
+    expect(contentOf(listing, `pages/${A}/page.json`)).toMatchObject({
+      blocks: [{ id: E, synced_block: synced, children: [{ id: TOGGLE, children: [{ id: IMAGE }] }] }],
+    });
+    expect(pathsOf(listing)).toContain(PHOTO);
+
+    // If neither copy nor original can be read, keep the previous page and its files.
+    fake.state.pages[A]!.last_edited_time = "2026-11-02T08:00:00.000Z";
+    fake.state.missing.add(F);
+    const next = await outlineOf(fake).outline.list(versionsOf(listing));
+    expect(next.warnings).toHaveLength(1);
+    expect(next.keep!(`pages/${A}/page.json`)).toBe(true);
+    expect(next.keep!(PHOTO)).toBe(true);
+  });
+
   it("saves no part of a page whose nested blocks cannot be read: it keeps its folder", async () => {
     const fake = fakeNotion();
     const { outline } = outlineOf(fake);

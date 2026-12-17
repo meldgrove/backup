@@ -54,7 +54,7 @@ jobs:
       license: AGPL-3.0-only
       upgrade_doc: docs/deployment.md#upgrades
       title: Meldgrove Backup
-      description: "Self-hosted backup of what an organization cannot lose: every Meldgrove app (through its backup agent), Google Drive, Gmail, Personio, S3 buckets, GitHub, HubSpot, Notion and Tally Forms, encrypted and deduplicated with restic into S3-compatible storage such as Hetzner Object Storage. Dashboard, schedules, retention, alerts and a recovery kit."
+      description: "Self-hosted backup of what an organization cannot lose: every Meldgrove app (through its backup agent), Google Drive, Gmail, Personio, S3 buckets, GitHub, HubSpot, MailerLite, Notion and Tally Forms, encrypted and deduplicated with restic into S3-compatible storage such as Hetzner Object Storage. Dashboard, schedules, retention, alerts and a recovery kit."
       # Releases upload their source maps to this Sentry project, with the
       # SENTRY_AUTH_TOKEN secret (an organization token).
       sentry_org: ${{ vars.SENTRY_ORG }}

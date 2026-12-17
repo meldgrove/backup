@@ -9,6 +9,7 @@ const runSourceKindSchema = z.enum([
   "s3_bucket",
   "github",
   "hubspot",
+  "mailerlite",
   "gmail",
   "notion",
   "tally",

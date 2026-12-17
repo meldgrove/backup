@@ -5,14 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { encryptSecret } from "../core/crypto";
-import {
-  ASSOCIATION_PAIRS,
-  HubSpotClient,
-  hubspotOutline,
-  missingScopes,
-  spoolDir,
-  testHubSpot,
-} from "./hubspot";
+import { spoolDir } from "./export-spool";
+import { ASSOCIATION_PAIRS, HubSpotClient, hubspotOutline, missingScopes, testHubSpot } from "./hubspot";
 import type { OutlineItem } from "./outline";
 import type { SourceRow } from "./service";
 

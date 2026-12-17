@@ -1,10 +1,10 @@
-import { createHash, randomBytes } from "node:crypto";
-import { copyFile, mkdir, open, rename, rm, writeFile, type FileHandle } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { SourceTest } from "@backup/shared/api/sources";
 import { AppError } from "../http/errors";
-import { outlineStateDir, type FetchFailure, type OutlineItem, type OutlineSource } from "./outline";
+import { chunkLimits, ChunkWriter, exportFile, spoolDir, spoolFiles, type ChunkLimits } from "./export-spool";
+import type { OutlineItem, OutlineSource } from "./outline";
 import { sourceSecret, type SourceRow } from "./service";
 
 /*
@@ -77,9 +77,6 @@ const SENSITIVE_TIERS = [
   { tier: "highly_sensitive", label: "highly sensitive" },
 ] as const;
 const CHUNK_RECORDS = 5000;
-/** Lines written to a spool file at once. */
-const FLUSH_BYTES = 1 << 20;
-
 /** HubSpot refused or failed; `upstream` is HubSpot's HTTP status, when it answered. */
 export class HubSpotError extends AppError {
   constructor(
@@ -754,102 +751,6 @@ function associationLine(associations: Associations): string {
   return JSON.stringify({ from: associations.from, to });
 }
 
-type ChunkLimits = { max: number; min: number; divisor: number };
-
-/** A file holds at most `max` lines, and ends early (after `min`) at a line whose ID's hash is a multiple of `divisor`. */
-export function chunkLimits(max: number): ChunkLimits {
-  return { max, min: Math.max(1, Math.floor(max / 5)), divisor: Math.max(1, Math.round((max * 2) / 5)) };
-}
-
-const idHash = (id: string) => createHash("sha256").update(id).digest().readUInt32BE(0);
-
-/** Writes lines, in the order of their IDs, into files of the spool; each file's hash is its version. */
-class ChunkWriter {
-  readonly items: OutlineItem[] = [];
-  lines = 0;
-  private handle: FileHandle | null = null;
-  private file = "";
-  private hash = createHash("sha256");
-  private size = 0;
-  private count = 0;
-  private buffer: string[] = [];
-  private buffered = 0;
-
-  constructor(
-    private readonly spool: string,
-    private readonly folder: string,
-    private readonly prefix: string,
-    private readonly limits: ChunkLimits,
-  ) {}
-
-  async add(id: string, line: string) {
-    if (!this.handle) {
-      this.file = `${this.folder}/${this.prefix}-${id}.ndjson`;
-      const target = path.join(this.spool, this.file);
-      await mkdir(path.dirname(target), { recursive: true });
-      this.handle = await open(target, "w");
-    }
-    const text = `${line}\n`;
-    const bytes = Buffer.byteLength(text);
-    this.hash.update(text);
-    this.size += bytes;
-    this.count += 1;
-    this.lines += 1;
-    this.buffer.push(text);
-    this.buffered += bytes;
-    if (this.buffered >= FLUSH_BYTES) await this.flush();
-    const { max, min, divisor } = this.limits;
-    if (this.count >= max || (this.count >= min && idHash(id) % divisor === 0)) await this.end();
-  }
-
-  /** Writes the buffered lines, every byte: a write may take fewer than it was given. */
-  private async flush() {
-    if (this.buffer.length === 0) return;
-    const data = Buffer.from(this.buffer.join(""));
-    for (let offset = 0; offset < data.length;) {
-      const { bytesWritten } = await this.handle!.write(data, offset, data.length - offset);
-      if (bytesWritten <= 0) throw new Error("A spool file could not be written");
-      offset += bytesWritten;
-    }
-    this.buffer = [];
-    this.buffered = 0;
-  }
-
-  private async end() {
-    if (!this.handle) return;
-    await this.flush();
-    await this.handle.close();
-    this.handle = null;
-    this.items.push({ path: this.file, version: this.hash.digest("hex"), size: this.size, modTime: null });
-    this.hash = createHash("sha256");
-    this.size = 0;
-    this.count = 0;
-  }
-
-  async finish(): Promise<OutlineItem[]> {
-    await this.end();
-    return this.items;
-  }
-
-  /** Closes an open file after a failure; what was written stays in the spool, unlisted. */
-  async discard() {
-    await this.handle?.close().catch(() => undefined);
-    this.handle = null;
-  }
-}
-
-/** A small file of the export, held in memory; its version is its content's hash. */
-function exportFile(file: string, value: unknown): OutlineItem {
-  const content = `${JSON.stringify(value, null, 2)}\n`;
-  return {
-    path: file,
-    version: createHash("sha256").update(content).digest("hex"),
-    size: Buffer.byteLength(content),
-    modTime: null,
-    content,
-  };
-}
-
 /** Publish a definition together with all its rows. Keep even large filters out of memory between groups. */
 async function spoolGroup(
   spool: string,
@@ -913,9 +814,6 @@ export async function testHubSpot(source: SourceRow, options: ClientOptions = {}
     };
   }
 }
-
-/** Where `list` writes the records for `fetch`: beside the copy, never in it. */
-export const spoolDir = (sourceId: string) => path.join(outlineStateDir(sourceId), "spool");
 
 /**
  * The source for the backup. Reads the whole account while listing (the
@@ -1135,41 +1033,6 @@ export function hubspotOutline(
       };
     },
 
-    async fetch(batch, root) {
-      const failures: FetchFailure[] = [];
-      for (const item of batch) {
-        options.signal.throwIfAborted();
-        const from = path.join(spool, item.path);
-        const target = path.join(root, item.path);
-        await mkdir(path.dirname(target), { recursive: true });
-        try {
-          await rename(from, target);
-          continue;
-        } catch (error) {
-          const code = (error as NodeJS.ErrnoException).code;
-          if (code === "ENOENT") {
-            failures.push({ path: item.path, message: "not in this run's export" });
-            continue;
-          }
-          if (code !== "EXDEV") throw error;
-        }
-        // The spool is on another file system: a copy under a temporary name first.
-        const temporary = `${target}.${randomBytes(4).toString("hex")}.part`;
-        try {
-          await copyFile(from, temporary);
-          await rename(temporary, target);
-          await rm(from, { force: true });
-        } catch (error) {
-          await rm(temporary, { force: true });
-          if (options.signal.aborted) throw error;
-          failures.push({ path: item.path, message: "could not be moved into the local copy" });
-        }
-      }
-      return failures;
-    },
-
-    async close() {
-      await rm(spool, { recursive: true, force: true });
-    },
+    ...spoolFiles(spool, options.signal),
   };
 }

@@ -10,7 +10,7 @@ On a source's page, each snapshot has a **Download** link:
 
 - **Meldgrove app:** a tar file (`backup.tar` of the snapshot) with
   `manifest.json`, `db.dump` and `volumes/<name>/`.
-- **Google Drive, Personio, S3 bucket, GitHub, HubSpot, Gmail, Notion, Tally Forms:** a
+- **Google Drive, Personio, S3 bucket, GitHub, HubSpot, MailerLite, Gmail, Notion, Tally Forms:** a
   zip file of the copy at that time.
 
 Every download is in the audit log.
@@ -189,6 +189,25 @@ contact and gives its `properties.attendanceState`. Empty segments and
 events have only the JSON file. If you recreate records in HubSpot, map
 the IDs in the backup to the new IDs before rebuilding memberships or
 attendance.
+
+## MailerLite
+
+Download the ZIP or restore the snapshot with restic.
+
+```sh
+restic restore <snapshot> --target ./restore
+```
+
+Read `subscribers/records-*.ndjson` one line at a time. Match each
+subscriber's `fields` keys to `fields.json` and `groups[].id` to
+`groups.json`. Keep IDs as strings. Each folder under `segments/` uses
+the segment ID from `segments.json`. Its files list subscriber IDs
+and statuses at backup time. Recreate dynamic filters by hand.
+
+**Preserve opt-outs.** Check for newer unsubscribes before importing
+records. Keep inactive addresses out of active lists and never use
+`resubscribe` to replay a backup. See [MailerLite's subscriber status
+rules](https://developers.mailerlite.com/api/subscribers).
 
 ## Notion
 

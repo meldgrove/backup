@@ -26,10 +26,10 @@ upgrades, automatic updates, and what the app backs up of itself. Every environm
 - **An S3-compatible bucket** for the backups ([below](#the-bucket)).
 - **Disk space** in the `data` volume for the downloads of a backup run and
   restic's cache (a few percent of the repository). The local copies of
-  Google Drive, S3 buckets, Personio, GitHub, HubSpot, Gmail, Notion and Tally Forms hold
+  Google Drive, S3 buckets, Personio, GitHub, HubSpot, MailerLite, Gmail, Notion and Tally Forms hold
   no content between runs ([Sources](sources.md#how-large-sources-fit)); more
-  room only means fewer parts in a first backup. A HubSpot backup needs room
-  for one whole export of the CRM while it runs. A Tally backup needs room
+  room only means fewer parts in a first backup. HubSpot and MailerLite each need
+  room for one full export while the backup runs. A Tally backup needs room
   for the forms and completed responses, plus one part of their uploads.
   The volume must keep empty files sparse (ext4, XFS and Btrfs do).
 
@@ -54,7 +54,7 @@ installation. Release candidates use `-rc.N`.
   upload runs a restic process in it). Run exactly one `web`: an upload lives
   in its memory.
 - **`worker`** plans the runs, backs up Google Drive, S3 buckets, Personio,
-  GitHub, HubSpot, Gmail, Notion, Tally Forms and the app's own database
+  GitHub, HubSpot, MailerLite, Gmail, Notion, Tally Forms and the app's own database
   one at a time, runs the daily upkeep, and sends alerts. Run exactly one `worker`: it ends runs that count as running
   without it, so a second one would end the first one's.
 
@@ -629,7 +629,7 @@ copied) is on its page in the app.
 - Serve the app over HTTPS only. Agents send their token and the backups
   over this connection.
 - Keep the admins few: they can download every backup, including the HR
-  data from Personio, the CRM from HubSpot and the mail from Gmail. Every
+  data from Personio, the CRM from HubSpot, MailerLite subscribers and mail from Gmail. Every
   download is in the audit log.
 - Keep the recovery kit and a copy of `.env` offline, apart from the server.
 - Use a bucket in a project of its own, with Object Lock
@@ -638,5 +638,6 @@ copied) is on its page in the app.
   `drive.readonly` and `gmail.readonly`; Personio credentials, the keys of
   S3 bucket sources and GitHub tokens need only read permissions; HubSpot's
   service key has only read scopes; the Notion integration needs only Read
-  content. Tally keys inherit the user's permissions. Limit that user to
+  content. Use a dedicated API token for MailerLite. Backup only makes
+  read requests with it. Tally keys inherit the user's permissions. Limit that user to
   the workspaces you want to back up.

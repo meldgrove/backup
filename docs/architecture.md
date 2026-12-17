@@ -10,9 +10,10 @@ app server(s)                                   Meldgrove Backup
 └──────────────────────────┘                    │ worker: schedules        │    (restic repository:
 Google Drive ◄── rclone (read-only) ────────────┤  Drive, S3, Personio,    │     encrypted, deduplicated,
 S3 bucket ◄───── rclone (read-only) ────────────┤  GitHub, HubSpot, Gmail, │     Object Lock)
-Personio API ◄── fetch (read-only) ─────────────┤  Notion, Tally, self,    │
-GitHub ◄──────── git (read-only) ───────────────┤  upkeep, alerts          │
-HubSpot API ◄─── fetch (read-only) ─────────────┤                          │
+Personio API ◄── fetch (read-only) ─────────────┤  MailerLite, Notion,     │
+GitHub ◄──────── git (read-only) ───────────────┤  Tally, self, upkeep,    │
+HubSpot API ◄─── fetch (read-only) ─────────────┤  alerts                  │
+MailerLite API ◄ fetch (read-only) ─────────────┤                          │
 Gmail API ◄───── fetch (read-only) ─────────────┤                          │
 Notion API ◄──── fetch (read-only) ─────────────┤                          │
 Tally API ◄───── fetch (read-only) ─────────────┤                          │
@@ -46,7 +47,7 @@ summary.
   comes from its schedule (a cron expression in `TZ`). The daily upkeep
   queues `self` and `maintenance`.
 - **Executing** (worker, one at a time): Google Drive, S3 bucket,
-  Personio, GitHub, HubSpot, Gmail, Notion and Tally Forms backups, `self`, and the
+  Personio, GitHub, HubSpot, MailerLite, Gmail, Notion and Tally Forms backups, `self`, and the
   upkeep. The upkeep starts only while no backup runs.
 - **App sources** wait for their agent. A queued run nobody picks up within
   2 hours fails.
@@ -137,7 +138,7 @@ backup.tar` and keeps an upload session in memory.
    that the agent could not produce the stream. No part or progress for 60
    minutes ends the upload.
 
-## Google Drive, S3 buckets, Personio, GitHub, HubSpot, Gmail, Notion and Tally Forms
+## Google Drive, S3 buckets, Personio, GitHub, HubSpot, MailerLite, Gmail, Notion and Tally Forms
 
 Each is backed up through an outline (`sources/outline.ts`): the copy in
 `DATA_DIR/staging/<source id>` holds every file of the last snapshot with
@@ -266,6 +267,15 @@ ls-remote` per repository and wiki (six at a time) lists the refs; an
   Each segment or event has its own spool folder. Backup accepts it only
   after reading every page. If the outer listing fails, the whole category
   keeps its earlier files.
+- **MailerLite** uses `sources/mailerlite.ts` and an API token. The worker
+  makes GET requests to `connect.mailerlite.com` at most 120 times a minute.
+  It checks page numbers and totals for fields, groups and segments. It
+  reads subscribers in ID order with their groups, then queries each
+  segment once per status because the default includes only active
+  members. Both subscriber endpoints use cursors and pages of up to
+  1,000 records. IDs stay strings to preserve all digits. MailerLite and
+  HubSpot share the file writer and cleanup in `sources/export-spool.ts`.
+  A failed or malformed MailerLite page ends the run before restic starts.
 - **Gmail:** `sources/gmail.ts`, the Gmail API with a token per user: the
   OAuth 2.0 JWT bearer grant, an assertion signed (RS256, `node:crypto`)
   with the service account's key, `sub` the user and the scope

@@ -375,6 +375,36 @@ to read those links.
 the audit log, and the retention decides how long deleted contacts stay in
 the backups.
 
+## MailerLite
+
+Use the current MailerLite API. MailerLite Classic uses a separate API.
+
+1. In MailerLite, open **Integrations → MailerLite API → Generate new
+   token**. Name the token and copy it. The [token](https://developers.mailerlite.com/getting-started)
+   stops working if the user who created it leaves the account.
+2. In Backup, choose **Sources → Add source → MailerLite**, paste the API
+   token and save. **Test** shows the subscriber count.
+
+Each run reads all subscribers in the account. It includes active,
+unsubscribed, unconfirmed, bounced and junk subscribers. Each snapshot
+contains these files.
+
+| File                                               | Content                                                                             |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `fields.json`                                      | Field names, keys and types                                                         |
+| `groups.json` and `segments.json`                  | Groups and segments, including empty ones, as MailerLite lists them                 |
+| `subscribers/records-<first ID>.ndjson`            | One subscriber per line, including status, email, field values, dates and group IDs |
+| `segments/<segment ID>/<status>-<first ID>.ndjson` | One member per line with subscriber ID and status                                   |
+
+[Segment membership](https://developers.mailerlite.com/api/segments) is
+dynamic. The backup captures who matched when each list was read.
+MailerLite's list omits the filter rules. Campaigns, forms, automations
+and individual activity logs are outside this backup.
+
+Allow room for one full export on the data volume. A failed page stops
+the backup before it saves a snapshot. See [Restore](restore.md#mailerlite)
+for how to match the files and preserve opt-outs.
+
 ## Gmail
 
 For Google Workspace. A service account acts, with domain-wide delegation,
@@ -560,7 +590,7 @@ file type, and check the run's log after changing the settings.
 
 ## How large sources fit
 
-Google Drive, S3 buckets, Personio, GitHub, HubSpot, Gmail, Notion and Tally Forms can hold far more than
+Google Drive, S3 buckets, Personio, GitHub, HubSpot, MailerLite, Gmail, Notion and Tally Forms can hold far more than
 Backup server has room for. Their local copy (`/data/staging/<source id>`) is an
 outline: every file of the last snapshot is there with its size and time,
 but empty (a sparse file that takes no room). Each run:
@@ -572,8 +602,9 @@ but empty (a sparse file that takes no room). Each run:
 4. empties the downloaded files again.
 
 So the data volume needs room for one run's downloads, not for the source.
-For GitHub, a file is a repository's bundle: a changed repository is
-downloaded whole.
+HubSpot and MailerLite also need space for one complete export while
+the run is in progress. For GitHub, Backup downloads the whole bundle
+when a repository changes.
 When they do not fit in half of the free space (a first backup, for
 example), the run downloads them in parts and saves a snapshot after each
 (tag `partial:<source id>`, not shown as the source's); once the last part
@@ -710,6 +741,18 @@ instead, it backs up these repositories only.
   "schedule": { "type": "daily", "time": "00:30" },
   "retention": { "daily": 14, "weekly": 8, "monthly": 12, "yearly": 0 },
   "secrets": { "accessToken": "<access token>" }
+}
+```
+
+**MailerLite** takes the API token as `accessToken`.
+
+```json
+{
+  "kind": "mailerlite",
+  "name": "Newsletter",
+  "schedule": { "type": "daily", "time": "00:30" },
+  "retention": { "daily": 14, "weekly": 8, "monthly": 12, "yearly": 0 },
+  "secrets": { "accessToken": "<API token>" }
 }
 ```
 

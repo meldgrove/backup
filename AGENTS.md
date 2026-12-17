@@ -2,7 +2,7 @@
 
 Meldgrove Backup backs up an organization's vital data (Meldgrove apps
 through their backup agent, Google Drive, Gmail, Personio, S3 buckets, GitHub,
-HubSpot, Notion and Tally Forms) into one restic
+HubSpot, MailerLite, Notion and Tally Forms) into one restic
 repository in S3-compatible storage. User documentation is in `docs/`;
 contributor setup is in `CONTRIBUTING.md`; how it works inside is in
 `docs/architecture.md`.
@@ -40,7 +40,7 @@ apps/server/src/
   sources/         sources (service.ts; manage.ts: delete, test, back up now), schedules
                    and status, the agents' uploads
                    (agent.ts), Google Drive and S3 buckets (rclone), GitHub (git), Gmail,
-                   HubSpot, Notion, Tally and Personio (their APIs)
+                   HubSpot, MailerLite, Notion, Tally and Personio (their APIs)
   runs/            runs: create, log, finish, cancel, end the runs a restart interrupted
   worker/          planning runs, executing them one at a time, the daily upkeep
   alerts/          email and Slack alerts and the heartbeat

@@ -24,6 +24,7 @@ import {
  *                 through a read-only token (git)
  *   hubspot       HubSpot's CRM: records with every property, their associations,
  *                 owners, pipelines and property definitions (a service key)
+ *   mailerlite    subscribers in every status, fields, groups and segment memberships
  *   gmail         the mailboxes of Google Workspace users (messages and
  *                 labels), through a service account with domain-wide delegation
  *   notion        the pages and databases a Notion integration is connected to,
@@ -39,6 +40,7 @@ export const SOURCE_KINDS = [
   "s3_bucket",
   "github",
   "hubspot",
+  "mailerlite",
   "gmail",
   "notion",
   "tally",
@@ -377,6 +379,15 @@ export const hubspotConfigViewSchema = hubspotConfigSchema.extend({
   accessTokenHint: z.string().nullable(),
 });
 
+/* ---------- MailerLite ---------- */
+
+/** The API token selects the account. */
+export const mailerliteConfigSchema = z.object({});
+export const mailerliteSecretsInputSchema = z.object({ accessToken: secretInput(4096) });
+export const mailerliteConfigViewSchema = mailerliteConfigSchema.extend({
+  accessTokenHint: z.string().nullable(),
+});
+
 /* ---------- Notion ---------- */
 
 /**
@@ -461,6 +472,12 @@ export const sourceSchema = z.discriminatedUnion("kind", [
   }),
   z.object({ ...sourceBase, kind: z.literal("github"), config: githubConfigViewSchema, agent: z.null() }),
   z.object({ ...sourceBase, kind: z.literal("hubspot"), config: hubspotConfigViewSchema, agent: z.null() }),
+  z.object({
+    ...sourceBase,
+    kind: z.literal("mailerlite"),
+    config: mailerliteConfigViewSchema,
+    agent: z.null(),
+  }),
   z.object({ ...sourceBase, kind: z.literal("gmail"), config: gmailConfigViewSchema, agent: z.null() }),
   z.object({ ...sourceBase, kind: z.literal("notion"), config: notionConfigViewSchema, agent: z.null() }),
   z.object({ ...sourceBase, kind: z.literal("tally"), config: tallyConfigViewSchema, agent: z.null() }),
@@ -515,6 +532,12 @@ export const sourceInputSchema = z.discriminatedUnion("kind", [
     kind: z.literal("hubspot"),
     config: hubspotConfigSchema.default({}),
     secrets: hubspotSecretsInputSchema.default({}),
+  }),
+  z.object({
+    ...inputBase,
+    kind: z.literal("mailerlite"),
+    config: mailerliteConfigSchema.default({}),
+    secrets: mailerliteSecretsInputSchema.default({}),
   }),
   z.object({
     ...inputBase,
@@ -582,6 +605,7 @@ export const SOURCE_KIND_LABELS: Record<SourceKind, string> = {
   s3_bucket: "S3 bucket",
   github: "GitHub",
   hubspot: "HubSpot",
+  mailerlite: "MailerLite",
   gmail: "Gmail",
   notion: "Notion",
   tally: "Tally Forms",

@@ -554,6 +554,8 @@ describe("source form", () => {
     expect(screen.getByText(/Development → Keys → Service keys/)).toBeVisible();
     const scopes = screen.getByRole("region", { name: "Read scopes" });
     expect(within(scopes).getByText("crm.objects.contacts.read")).toBeVisible();
+    expect(within(scopes).getByText("crm.segments.read")).toBeVisible();
+    expect(within(scopes).getByText("crm.objects.marketing_events.read")).toBeVisible();
     expect(within(scopes).getByText("sales-email-read")).toBeVisible();
     // Write-only: hidden while typed.
     const token = screen.getByLabelText("Access token");

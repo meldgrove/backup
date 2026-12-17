@@ -24,7 +24,7 @@ export const messages = defineMessages({
     kindS3Bucket: "The files in an S3-compatible bucket, such as an app's uploads, through a read-only key.",
     kindGithub: "GitHub repositories with every branch and tag, and their wikis, through a read-only token.",
     kindHubSpot:
-      "Contacts, companies, deals, tickets and activities with every property, through a HubSpot service key.",
+      "Contacts, companies, deals, tickets, activities, segments and marketing events through a HubSpot service key.",
     kindGmail: "The mailboxes of Google Workspace users, with their labels, through a service account.",
     kindNotion: "The pages and databases of Notion teamspaces, with their files, through an integration.",
     chooseTitle: "Add source",

@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { copyFile, mkdir, open, rename, rm, type FileHandle } from "node:fs/promises";
+import { copyFile, mkdir, open, rename, rm, writeFile, type FileHandle } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { SourceTest } from "@backup/shared/api/sources";
@@ -37,6 +37,8 @@ import { sourceSecret, type SourceRow } from "./service";
  *                                       each record's associated records, with their labels
  *   associations/<from>-<to>/labels.json
  *                                       the pair's association types and labels, both directions
+ *   segments/<list ID>/                 definition.json and members-<first record ID>.ndjson
+ *   marketing-events/<event ID>/        event.json and participants-<first row>.ndjson
  */
 
 const BASE_URL = "https://api.hubapi.com";
@@ -114,7 +116,20 @@ type AssociationTarget = {
   associationTypes?: { category?: unknown; typeId?: unknown; label?: unknown }[];
 };
 type Associations = { from: string; to: AssociationTarget[] };
-type Paged = { results?: unknown; paging?: { next?: { after?: unknown } } };
+type Paged = { results?: unknown; paging?: { next?: { after?: unknown } }; total?: unknown };
+type Segment = { listId?: unknown; additionalProperties?: unknown };
+type SegmentDefinition = Segment & { name?: unknown; objectTypeId?: unknown; processingType?: unknown };
+/** A segment or event. Read its details and rows separately so a failure stays local to this ID. */
+type Group = {
+  id: string;
+  details: () => Promise<unknown>;
+  rows: AsyncIterable<{ key: string; row: unknown }>;
+};
+type MarketingEvent = { objectId?: unknown; eventName?: unknown };
+type Participation = {
+  associations?: { contact?: { contactId?: unknown }; marketingEvent?: { marketingEventId?: unknown } };
+  properties?: { attendanceState?: unknown };
+};
 /** A batch answer: its body, and whether HubSpot answered 207 (some inputs failed). */
 type BatchAnswer = { body: { status?: unknown; errors?: unknown } & Paged; multiStatus: boolean };
 /** An object's property definitions, and the names of each sensitive tier. */
@@ -331,17 +346,149 @@ export class HubSpotClient {
   }
 
   /** Every page of a list. */
-  private async *pages<T>(file: string, query: Record<string, string>, what: string): AsyncGenerator<T[]> {
+  private async *pages<T>(
+    file: string,
+    query: Record<string, string>,
+    what: string,
+    requireTotal = false,
+  ): AsyncGenerator<T[]> {
     let after: string | null = null;
+    const cursors = new Set<string>();
+    let total: unknown;
+    let count = 0;
     for (;;) {
       const params = new URLSearchParams(query);
       if (after) params.set("after", after);
-      const body = await this.json<unknown>(`${file}?${params}`, what);
-      yield resultsOf<T>(body, what);
+      const body = await this.json<Paged>(`${file}?${params}`, what);
+      const page = resultsOf<T>(body, what);
+      if (
+        (requireTotal || body.total != null) &&
+        (!Number.isSafeInteger(body.total) || (total != null && body.total !== total))
+      )
+        throw new HubSpotError(`HubSpot could not ${what} completely`);
+      total ??= body.total;
+      count += page.length;
       const next = nextAfter(body);
+      if ((body.paging?.next != null && !next) || (!next && total != null && total !== count))
+        throw new HubSpotError(`HubSpot could not ${what} completely`);
+      if (next && cursors.has(next)) throw new HubSpotError(`HubSpot sent the same page twice to ${what}`);
+      yield page;
       if (!next) return;
-      if (next === after) throw new HubSpotError(`HubSpot sent the same page twice to ${what}`);
+      cursors.add(next);
       after = next;
+    }
+  }
+
+  /** Lists search uses an offset in the POST body, unlike the other reads. */
+  async *segments(): AsyncGenerator<Group> {
+    let offset = 0;
+    let count = 0;
+    let total: number | undefined;
+    for (;;) {
+      const body = await this.json<{ lists: Segment[]; total: number; offset: number; hasMore: boolean }>(
+        "/crm/v3/lists/search",
+        "list segments",
+        {
+          method: "POST",
+          body: JSON.stringify({ query: "", offset, count: PAGE_SIZE, additionalProperties: [] }),
+        },
+      );
+      if (
+        !Array.isArray(body?.lists) ||
+        typeof body.hasMore !== "boolean" ||
+        !Number.isSafeInteger(body.total)
+      )
+        throw new HubSpotError("HubSpot sent an unexpected answer to list segments");
+      total ??= body.total;
+      count += body.lists.length;
+      if (
+        body.total !== total ||
+        (body.hasMore
+          ? !Number.isSafeInteger(body.offset) ||
+            body.offset <= offset ||
+            !body.lists.length ||
+            count >= total
+          : count !== total)
+      )
+        throw new HubSpotError("HubSpot could not list segments completely");
+      for (const summary of body.lists) {
+        const id = checkId(summary?.listId);
+        yield { id, details: () => this.definition(id, summary), rows: this.members(id) };
+      }
+      if (!body.hasMore) return;
+      offset = body.offset;
+    }
+  }
+
+  private async definition(id: string, summary: Segment) {
+    const body = await this.json<{ list?: SegmentDefinition }>(
+      `/crm/v3/lists/${id}?includeFilters=true`,
+      "read a segment definition",
+    );
+    const list = body?.list;
+    if (
+      !list ||
+      checkId(list.listId) !== id ||
+      typeof list.name !== "string" ||
+      typeof list.objectTypeId !== "string" ||
+      typeof list.processingType !== "string"
+    )
+      throw new HubSpotError("HubSpot sent an incomplete segment definition");
+    return { ...list, additionalProperties: summary.additionalProperties };
+  }
+
+  private async *members(id: string) {
+    let previous = -1;
+    for await (const page of this.pages<{ recordId?: unknown }>(
+      `/crm/v3/lists/${id}/memberships`,
+      { limit: "250" },
+      "list segment members",
+    )) {
+      for (const row of page) {
+        const key = checkId(row?.recordId);
+        // The API orders memberships by ID. A repeat could overwrite an earlier chunk.
+        if (Number(key) <= previous) throw new HubSpotError("HubSpot sent segment members out of order");
+        previous = Number(key);
+        yield { key, row };
+      }
+    }
+  }
+
+  async *marketingEvents(): AsyncGenerator<Group> {
+    // This endpoint includes events created by other apps and by hand.
+    for await (const page of this.pages<MarketingEvent>(
+      "/marketing/marketing-events/v3",
+      { limit: String(PAGE_SIZE) },
+      "list marketing events",
+    )) {
+      for (const event of page) {
+        const id = checkId(event?.objectId);
+        if (typeof event.eventName !== "string")
+          throw new HubSpotError("HubSpot sent an incomplete marketing event");
+        yield { id, details: async () => event, rows: this.participants(id) };
+      }
+    }
+  }
+
+  private async *participants(id: string) {
+    let index = 0;
+    for await (const page of this.pages<Participation>(
+      `/marketing/v3/marketing-events/participations/${id}/breakdown`,
+      { limit: String(PAGE_SIZE) },
+      "list marketing event participants",
+      true,
+    )) {
+      for (const row of page) {
+        checkId(row?.associations?.contact?.contactId);
+        if (
+          checkId(row.associations?.marketingEvent?.marketingEventId) !== id ||
+          typeof row.properties?.attendanceState !== "string"
+        )
+          throw new HubSpotError("HubSpot sent an incomplete marketing event participation");
+        // Participation IDs are opaque and a contact can occur more than once.
+        index += 1;
+        yield { key: String(index), row };
+      }
     }
   }
 
@@ -703,6 +850,28 @@ function exportFile(file: string, value: unknown): OutlineItem {
   };
 }
 
+/** Publish a definition together with all its rows. Keep even large filters out of memory between groups. */
+async function spoolGroup(
+  spool: string,
+  kind: "segments" | "marketing-events",
+  group: Group,
+  limits: ChunkLimits,
+) {
+  const folder = `${kind}/${group.id}`;
+  const segment = kind === "segments";
+  const file = exportFile(`${folder}/${segment ? "definition" : "event"}.json`, await group.details());
+  await mkdir(path.join(spool, folder), { recursive: true });
+  await writeFile(path.join(spool, file.path), file.content!);
+  delete file.content;
+  const writer = new ChunkWriter(spool, folder, segment ? "members" : "participants", limits);
+  try {
+    for await (const { key, row } of group.rows) await writer.add(key, JSON.stringify(row));
+    return { files: [file, ...(await writer.finish())], rows: writer.lines };
+  } finally {
+    await writer.discard();
+  }
+}
+
 function clientOf(source: SourceRow, signal: AbortSignal, options: ClientOptions) {
   return new HubSpotClient(sourceSecret(source, "accessToken"), signal, options);
 }
@@ -902,6 +1071,40 @@ export function hubspotOutline(
         `Associations: ${Object.values(links).reduce<number>((sum, count) => sum + (count ?? 0), 0)} records with associations`,
       );
 
+      // A failure in a single group keeps its folder. A failed outer listing
+      // keeps the entire category, including groups we haven't reached yet.
+      const groups = async (kind: "segments" | "marketing-events") => {
+        const segments = kind === "segments";
+        const pending: OutlineItem[] = [];
+        const seen = new Set<string>();
+        let rows = 0;
+        let complete = true;
+        try {
+          for await (const group of segments ? client.segments() : client.marketingEvents()) {
+            if (seen.has(group.id)) throw new HubSpotError(`HubSpot sent a duplicate ID for ${kind}`);
+            seen.add(group.id);
+            try {
+              const result = await spoolGroup(spool, kind, group, limits);
+              for (const file of result.files) pending.push(file);
+              rows += result.rows;
+            } catch (error) {
+              failed([`${kind}/${group.id}/`], error);
+              complete = false;
+            }
+          }
+        } catch (error) {
+          failed([`${kind}/`], error);
+          return { count: null, rows: null };
+        }
+        for (const item of pending) items.push(item);
+        await options.log(
+          `${kind}: ${seen.size} listed, ${rows} ${segments ? "memberships" : "participations"} saved`,
+        );
+        return { count: complete ? seen.size : null, rows: complete ? rows : null };
+      };
+      const segments = await groups("segments");
+      const events = await groups("marketing-events");
+
       items.push(
         exportFile("export.json", {
           format: 1,
@@ -910,6 +1113,10 @@ export function hubspotOutline(
           objects: Object.fromEntries(OBJECT_TYPES.map((object) => [object, counts.get(object) ?? null])),
           associations: links,
           owners,
+          segments: segments.count,
+          memberships: segments.rows,
+          marketingEvents: events.count,
+          participations: events.rows,
           problems: errors.length,
         }),
       );

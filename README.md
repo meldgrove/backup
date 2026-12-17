@@ -2,7 +2,7 @@
 
 Self-hosted backups of what an organization cannot lose: the database and
 files of every Meldgrove app, Google Drive, Personio, S3 buckets, GitHub,
-HubSpot, Gmail and Notion,
+HubSpot, Gmail, Notion and Tally Forms,
 encrypted and deduplicated into one repository in S3-compatible storage such
 as Hetzner Object Storage.
 
@@ -34,6 +34,8 @@ as Hetzner Object Storage.
 - **Notion:** the pages and databases of the teamspaces an integration is
   connected to, with their blocks, properties and the files Notion hosts;
   each run reads only the pages that changed.
+- **Tally Forms** backs up all accessible forms, including drafts, with
+  their settings, completed submissions and uploads.
 - **Skip files:** Google Drive and S3 bucket sources can leave out video
   files, other file types, folders and files over a size; Notion sources,
   uploaded videos and other file types.
@@ -77,7 +79,7 @@ sudo ./meldgrove install backup
   line, upgrades, automatic updates.
 - [Coolify](docs/coolify.md): running it on Coolify instead.
 - [Sources](docs/sources.md): connecting Meldgrove apps, Google Drive,
-  Personio, S3 buckets, GitHub, HubSpot, Gmail and Notion.
+  Personio, S3 buckets, GitHub, HubSpot, Gmail, Notion and Tally Forms.
 - [Restore](docs/restore.md): getting data back, with or without the app.
 - [Hub and CRM recovery drill](docs/recovery-drill.md) and operator checklist.
 - [Configuration](docs/configuration.md): every environment variable.

@@ -10,7 +10,7 @@ On a source's page, each snapshot has a **Download** link:
 
 - **Meldgrove app:** a tar file (`backup.tar` of the snapshot) with
   `manifest.json`, `db.dump` and `volumes/<name>/`.
-- **Google Drive, Personio, S3 bucket, GitHub, HubSpot, Gmail, Notion:** a
+- **Google Drive, Personio, S3 bucket, GitHub, HubSpot, Gmail, Notion, Tally Forms:** a
   zip file of the copy at that time.
 
 Every download is in the audit log.
@@ -201,6 +201,19 @@ restic restore <snapshot> --target ./restore
 is in each block's `rich_text`), `pages/<page id>/files/` its files, and
 `data-sources/` the columns of each database. Notion has no import of
 these files: take what you need from them, by hand or with Notion's API.
+
+## Tally Forms
+
+Download the snapshot or run `restic restore <snapshot> --target ./restore`.
+Open `forms/<form ID>/form.json` for the form name, blocks, and settings.
+Use these to rebuild the form in Tally. Backup does not write submissions
+back into Tally.
+
+Read each `submissions-*.ndjson` file one line at a time. Match each entry
+in `responses` by `questionId` to an `id` in `questions.json`. For an upload
+or signature, follow the answer's `path` from the directory containing
+`forms/`. The file is stored by ID. Its original name is in `name`.
+If the run warned about a missing file, check the run log and earlier snapshots.
 
 ## This app (Meldgrove Backup)
 

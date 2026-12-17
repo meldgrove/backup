@@ -11,6 +11,7 @@ import {
   notionSource,
   personioSource,
   s3Source,
+  tallySource,
   target,
 } from "@/test-fixtures";
 import { renderPage, requests, stubApi } from "@/test-utils";
@@ -29,6 +30,10 @@ describe("source form", () => {
   it("offers the kinds first", async () => {
     stubApi({});
     renderPage(<NewSourcePage />);
+    expect(await screen.findByRole("link", { name: /^Tally Forms/ })).toHaveAttribute(
+      "href",
+      "/sources/new?kind=tally",
+    );
     expect(await screen.findByRole("link", { name: /^Google Drive/ })).toHaveAttribute(
       "href",
       "/sources/new?kind=google_drive",
@@ -541,6 +546,44 @@ describe("source form", () => {
     const body = requests(fetch, `PUT /sources/${IDS.github}`)[0]!.body as Record<string, unknown>;
     expect(body.config).toEqual({ organization: null, repositories: ["acme/website", "acme/handbook"] });
     expect(body.secrets).toEqual({});
+  });
+
+  it("adds all Tally forms with one write-only API key", async () => {
+    const fetch = stubApi({
+      "GET /target": { body: target() },
+      "POST /sources": { status: 201, body: { source: tallySource(), token: null } },
+    });
+    const user = userEvent.setup();
+    const { router } = renderPage(<NewSourcePage kind="tally" />);
+    await user.type(await screen.findByLabelText("Name"), "Surveys");
+    expect(screen.getByText(/Partial submissions are excluded/)).toBeVisible();
+    const key = screen.getByLabelText("API key");
+    expect(key).toHaveAttribute("type", "password");
+    await user.type(key, "tly-example-1234");
+    await user.click(screen.getByRole("button", { name: "Add source" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/sources/${IDS.tally}`));
+    expect(requests(fetch, "POST /sources")[0]!.body).toMatchObject({
+      kind: "tally",
+      config: {},
+      secrets: { apiKey: "tly-example-1234" },
+    });
+  });
+
+  it("keeps a stored Tally key when editing", async () => {
+    const fetch = stubApi({
+      "GET /target": { body: target() },
+      [`GET /sources/${IDS.tally}`]: { body: tallySource() },
+      [`PUT /sources/${IDS.tally}`]: { body: tallySource() },
+    });
+    const user = userEvent.setup();
+    renderPage(<EditSourcePage id={IDS.tally} />);
+    expect(await screen.findByText("Stored (…1234)")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(requests(fetch, `PUT /sources/${IDS.tally}`)).toHaveLength(1));
+    expect(requests(fetch, `PUT /sources/${IDS.tally}`)[0]!.body).toMatchObject({
+      kind: "tally",
+      secrets: {},
+    });
   });
 
   it("asks for a HubSpot service key, with the scopes it needs", async () => {

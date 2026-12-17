@@ -26,11 +26,12 @@ upgrades, automatic updates, and what the app backs up of itself. Every environm
 - **An S3-compatible bucket** for the backups ([below](#the-bucket)).
 - **Disk space** in the `data` volume for the downloads of a backup run and
   restic's cache (a few percent of the repository). The local copies of
-  Google Drive, S3 buckets, Personio, GitHub, HubSpot, Gmail and Notion hold
+  Google Drive, S3 buckets, Personio, GitHub, HubSpot, Gmail, Notion and Tally Forms hold
   no content between runs ([Sources](sources.md#how-large-sources-fit)); more
   room only means fewer parts in a first backup. A HubSpot backup needs room
-  for one whole export of the CRM while it runs. The volume must keep empty files sparse (ext4,
-  XFS and Btrfs do).
+  for one whole export of the CRM while it runs. A Tally backup needs room
+  for the forms and completed responses, plus one part of their uploads.
+  The volume must keep empty files sparse (ext4, XFS and Btrfs do).
 
 ## What runs
 
@@ -53,8 +54,8 @@ installation. Release candidates use `-rc.N`.
   upload runs a restic process in it). Run exactly one `web`: an upload lives
   in its memory.
 - **`worker`** plans the runs, backs up Google Drive, S3 buckets, Personio,
-  GitHub, HubSpot, Gmail, Notion and the app's own database one at a time, runs the daily upkeep, and
-  sends alerts. Run exactly one `worker`: it ends runs that count as running
+  GitHub, HubSpot, Gmail, Notion, Tally Forms and the app's own database
+  one at a time, runs the daily upkeep, and sends alerts. Run exactly one `worker`: it ends runs that count as running
   without it, so a second one would end the first one's.
 
 The image runs as an unprivileged user (uid 1000). `web` listens on port
@@ -637,4 +638,5 @@ copied) is on its page in the app.
   `drive.readonly` and `gmail.readonly`; Personio credentials, the keys of
   S3 bucket sources and GitHub tokens need only read permissions; HubSpot's
   service key has only read scopes; the Notion integration needs only Read
-  content.
+  content. Tally keys inherit the user's permissions. Limit that user to
+  the workspaces you want to back up.

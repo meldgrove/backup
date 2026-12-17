@@ -82,7 +82,7 @@ const schema = z
     WEB_DIST_DIR: optional(z.string()),
     MIGRATIONS_DIR: optional(z.string()),
     /**
-     * Local data: the outlines of Google Drive, S3 buckets, Personio, GitHub, Gmail, Notion and HubSpot
+     * Local data: the outlines of sources backed up by the worker
      * (`staging/`, with their manifests in `outline/`), the downloads of a run,
      * and restic's cache (`cache/`). Keep it on a volume.
      */

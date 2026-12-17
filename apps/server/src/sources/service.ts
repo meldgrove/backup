@@ -223,6 +223,15 @@ export async function sourceViews(db: DbOrTx, rows: SourceRow[], now = new Date(
         agent: null,
       };
     }
+    if (row.kind === "tally") {
+      const key = decryptOrNull(row.secrets.apiKey);
+      return {
+        ...base,
+        kind: "tally",
+        config: { apiKeyHint: key ? secretHint(key) : null },
+        agent: null,
+      };
+    }
     if (row.kind === "hubspot") {
       const token = decryptOrNull(row.secrets.accessToken);
       return {
@@ -300,6 +309,12 @@ function secretsOf(input: ParsedSourceInput, stored: Record<string, string>): Re
     }
     if (!stored.token) throw validationError({ "secrets.token": "Enter the token" });
     return { token: stored.token };
+  }
+  if (input.kind === "tally") {
+    const key = input.secrets.apiKey;
+    if (key) return { apiKey: encryptSecret(key.trim()) };
+    if (!stored.apiKey) throw validationError({ "secrets.apiKey": "Enter the Tally API key" });
+    return { apiKey: stored.apiKey };
   }
   if (input.kind === "hubspot") {
     const token = input.secrets.accessToken;

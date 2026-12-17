@@ -26,6 +26,7 @@ export const messages = defineMessages({
     kindHubSpot:
       "Contacts, companies, deals, tickets, activities, segments and marketing events through a HubSpot service key.",
     kindGmail: "The mailboxes of Google Workspace users, with their labels, through a service account.",
+    kindTally: "All accessible forms and drafts, with settings, completed submissions and uploaded files.",
     kindNotion: "The pages and databases of Notion teamspaces, with their files, through an integration.",
     chooseTitle: "Add source",
     chooseDescription: "Choose what to back up.",
@@ -181,6 +182,11 @@ export const messages = defineMessages({
       "Create a service key in HubSpot (Development → Keys → Service keys) with these read scopes, and paste the key. A legacy private app's token works too.",
     hubspotScopes: "Read scopes",
     accessToken: "Access token",
+    // Tally Forms
+    tallyTitle: "Tally Forms",
+    tallyHelp:
+      "Create an API key in Tally under Settings → API keys. Backup reads all forms you can access, including drafts and new forms in every workspace. It saves settings, completed submissions and uploaded files. Partial submissions are excluded.",
+    apiKey: "API key",
     // Notion
     notionTitle: "Notion",
     notionHelp:

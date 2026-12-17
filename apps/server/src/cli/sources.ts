@@ -60,6 +60,8 @@ function row(source: Source): SettingRow {
     const count = source.config.repositories.length;
     hints.push(`${count} ${count === 1 ? "repository" : "repositories"}`);
     if (source.config.tokenHint) hints.push(`token ${source.config.tokenHint}`);
+  } else if (source.kind === "tally") {
+    if (source.config.apiKeyHint) hints.push(`API key ${source.config.apiKeyHint}`);
   } else if (source.kind === "hubspot") {
     if (source.config.accessTokenHint) hints.push(`token ${source.config.accessTokenHint}`);
   } else {

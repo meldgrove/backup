@@ -10,11 +10,12 @@ app server(s)                                   Meldgrove Backup
 └──────────────────────────┘                    │ worker: schedules        │    (restic repository:
 Google Drive ◄── rclone (read-only) ────────────┤  Drive, S3, Personio,    │     encrypted, deduplicated,
 S3 bucket ◄───── rclone (read-only) ────────────┤  GitHub, HubSpot, Gmail, │     Object Lock)
-Personio API ◄── fetch (read-only) ─────────────┤  Notion, self, upkeep,   │
-GitHub ◄──────── git (read-only) ───────────────┤  alerts                  │
+Personio API ◄── fetch (read-only) ─────────────┤  Notion, Tally, self,    │
+GitHub ◄──────── git (read-only) ───────────────┤  upkeep, alerts          │
 HubSpot API ◄─── fetch (read-only) ─────────────┤                          │
 Gmail API ◄───── fetch (read-only) ─────────────┤                          │
 Notion API ◄──── fetch (read-only) ─────────────┤                          │
+Tally API ◄───── fetch (read-only) ─────────────┤                          │
                                                 └─ PostgreSQL ─────────────┘
 ```
 
@@ -45,7 +46,7 @@ summary.
   comes from its schedule (a cron expression in `TZ`). The daily upkeep
   queues `self` and `maintenance`.
 - **Executing** (worker, one at a time): Google Drive, S3 bucket,
-  Personio, GitHub, HubSpot, Gmail and Notion backups, `self`, and the
+  Personio, GitHub, HubSpot, Gmail, Notion and Tally Forms backups, `self`, and the
   upkeep. The upkeep starts only while no backup runs.
 - **App sources** wait for their agent. A queued run nobody picks up within
   2 hours fails.
@@ -136,7 +137,7 @@ backup.tar` and keeps an upload session in memory.
    that the agent could not produce the stream. No part or progress for 60
    minutes ends the upload.
 
-## Google Drive, S3 buckets, Personio, GitHub, HubSpot, Gmail and Notion
+## Google Drive, S3 buckets, Personio, GitHub, HubSpot, Gmail, Notion and Tally Forms
 
 Each is backed up through an outline (`sources/outline.ts`): the copy in
 `DATA_DIR/staging/<source id>` holds every file of the last snapshot with
@@ -313,6 +314,16 @@ ls-remote` per repository and wiki (six at a time) lists the refs; an
   asked for by ID (404: gone). A page that cannot be read completely, or a
   data source whose rows cannot all be listed, keeps its folder (also its
   columns).
+- **Tally Forms** uses `sources/tally.ts` to list all forms, read each
+  form and page through its submissions with `filter=completed` and
+  a fixed `endDate` per form. It checks completion again before processing
+  answers. Page numbers, unique
+  IDs and totals guard against incomplete lists. The worker writes the
+  JSON and NDJSON files to `outline/<source id>/spool`, hashes their
+  content and removes the temporary export when the run ends. Only
+  upload and signature answers trigger downloads. The file ID identifies
+  the upload across runs. Signed links stay in memory and downloads use
+  neither the API key nor tracing.
 
 ## The target
 

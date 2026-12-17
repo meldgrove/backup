@@ -28,6 +28,7 @@ import {
  *                 labels), through a service account with domain-wide delegation
  *   notion        the pages and databases a Notion integration is connected to,
  *                 with their blocks and files
+ *   tally         all accessible forms, their completed submissions and uploads
  * Secrets (keys, client secrets) are write-only: the API answers with hints.
  */
 
@@ -40,6 +41,7 @@ export const SOURCE_KINDS = [
   "hubspot",
   "gmail",
   "notion",
+  "tally",
 ] as const;
 export const sourceKindSchema = z.enum(SOURCE_KINDS);
 export type SourceKind = z.infer<typeof sourceKindSchema>;
@@ -390,6 +392,12 @@ export const notionSecretsInputSchema = z.object({ token: secretInput(500) });
 
 export const notionConfigViewSchema = notionConfigSchema.extend({ tokenHint: z.string().nullable() });
 
+/* ---------- Tally Forms ---------- */
+
+export const tallyConfigSchema = z.object({});
+export const tallySecretsInputSchema = z.object({ apiKey: secretInput(500) });
+export const tallyConfigViewSchema = tallyConfigSchema.extend({ apiKeyHint: z.string().nullable() });
+
 /* ---------- Sources ---------- */
 
 /**
@@ -455,6 +463,7 @@ export const sourceSchema = z.discriminatedUnion("kind", [
   z.object({ ...sourceBase, kind: z.literal("hubspot"), config: hubspotConfigViewSchema, agent: z.null() }),
   z.object({ ...sourceBase, kind: z.literal("gmail"), config: gmailConfigViewSchema, agent: z.null() }),
   z.object({ ...sourceBase, kind: z.literal("notion"), config: notionConfigViewSchema, agent: z.null() }),
+  z.object({ ...sourceBase, kind: z.literal("tally"), config: tallyConfigViewSchema, agent: z.null() }),
 ]);
 export type Source = z.infer<typeof sourceSchema>;
 
@@ -519,6 +528,12 @@ export const sourceInputSchema = z.discriminatedUnion("kind", [
     config: notionConfigSchema.prefault({}),
     secrets: notionSecretsInputSchema.default({}),
   }),
+  z.object({
+    ...inputBase,
+    kind: z.literal("tally"),
+    config: tallyConfigSchema.default({}),
+    secrets: tallySecretsInputSchema.default({}),
+  }),
 ]);
 export type SourceInput = z.input<typeof sourceInputSchema>;
 export type ParsedSourceInput = z.output<typeof sourceInputSchema>;
@@ -569,4 +584,5 @@ export const SOURCE_KIND_LABELS: Record<SourceKind, string> = {
   hubspot: "HubSpot",
   gmail: "Gmail",
   notion: "Notion",
+  tally: "Tally Forms",
 };

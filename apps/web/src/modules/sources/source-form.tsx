@@ -762,6 +762,32 @@ function TallyCard({ values, change, errors, source }: Part & { source?: Source 
   );
 }
 
+function MailerLiteCard({ values, change, errors, source }: Part & { source?: Source }) {
+  const t = useT(messages);
+  const hint = source?.kind === "mailerlite" ? source.config.accessTokenHint : null;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2>{t("mailerliteTitle")}</h2>
+        </CardTitle>
+        <CardDescription>{t("mailerliteHelp")}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <SecretField
+          id="mailerlite-token"
+          label={t("apiToken")}
+          stored={hint !== null}
+          hint={hint}
+          value={values.accessToken}
+          onChange={(value) => change("accessToken", value)}
+          error={errors["secrets.accessToken"]}
+        />
+      </CardContent>
+    </Card>
+  );
+}
+
 function NotionCard({ values, change, errors, source }: Part & { source?: Source }) {
   const t = useT(messages);
   const hint = source?.kind === "notion" ? source.config.tokenHint : null;
@@ -985,6 +1011,7 @@ export function SourceForm({ kind, source }: { kind: SourceKind; source?: Source
         {kind === "s3_bucket" ? <S3BucketCard {...part} source={source} /> : null}
         {kind === "github" ? <GithubCard {...part} source={source} /> : null}
         {kind === "hubspot" ? <HubSpotCard {...part} source={source} /> : null}
+        {kind === "mailerlite" ? <MailerLiteCard {...part} source={source} /> : null}
         {kind === "gmail" ? <GmailCard {...part} source={source} /> : null}
         {kind === "tally" ? <TallyCard {...part} source={source} /> : null}
         {kind === "notion" ? <NotionCard {...part} source={source} /> : null}

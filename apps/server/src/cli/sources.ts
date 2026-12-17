@@ -62,7 +62,7 @@ function row(source: Source): SettingRow {
     if (source.config.tokenHint) hints.push(`token ${source.config.tokenHint}`);
   } else if (source.kind === "tally") {
     if (source.config.apiKeyHint) hints.push(`API key ${source.config.apiKeyHint}`);
-  } else if (source.kind === "hubspot") {
+  } else if (source.kind === "hubspot" || source.kind === "mailerlite") {
     if (source.config.accessTokenHint) hints.push(`token ${source.config.accessTokenHint}`);
   } else {
     const { endpoint, bucket, prefix } = source.config;

@@ -13,6 +13,7 @@ import { testGithub } from "./github";
 import { testGmail } from "./gmail";
 import { testDrive } from "./google-drive";
 import { testHubSpot } from "./hubspot";
+import { testMailerLite } from "./mailerlite";
 import { testNotion } from "./notion";
 import { removeOutline } from "./outline";
 import { testPersonio } from "./personio";
@@ -85,6 +86,7 @@ export async function testSource(db: DbOrTx, id: string): Promise<SourceTest> {
   if (row.kind === "s3_bucket") return testS3Bucket(row);
   if (row.kind === "github") return testGithub(row);
   if (row.kind === "hubspot") return testHubSpot(row);
+  if (row.kind === "mailerlite") return testMailerLite(row);
   const seen = row.agentLastSeenAt;
   const fresh = seen && Date.now() - seen.getTime() < 10 * 60_000;
   return {

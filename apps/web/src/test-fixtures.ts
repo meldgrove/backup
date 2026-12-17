@@ -17,6 +17,7 @@ export const IDS = {
   gmail: "0b5a3e5e-3c1f-4d8e-9f3a-000000000007",
   notion: "0b5a3e5e-3c1f-4d8e-9f3a-000000000008",
   tally: "0b5a3e5e-3c1f-4d8e-9f3a-000000000009",
+  mailerlite: "0b5a3e5e-3c1f-4d8e-9f3a-000000000010",
   run: "0b5a3e5e-3c1f-4d8e-9f3a-0000000000a1",
 };
 
@@ -136,6 +137,17 @@ export function tallySource(): Source {
     name: "Surveys",
     kind: "tally",
     config: { apiKeyHint: "…1234" },
+    agent: null,
+  };
+}
+
+export function mailerliteSource(): Source {
+  return {
+    ...base,
+    id: IDS.mailerlite,
+    name: "Newsletter",
+    kind: "mailerlite",
+    config: { accessTokenHint: "…1234" },
     agent: null,
   };
 }

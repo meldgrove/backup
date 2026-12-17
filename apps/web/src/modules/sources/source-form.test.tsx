@@ -8,6 +8,7 @@ import {
   gmailSource,
   hubspotSource,
   IDS,
+  mailerliteSource,
   notionSource,
   personioSource,
   s3Source,
@@ -583,6 +584,26 @@ describe("source form", () => {
     expect(requests(fetch, `PUT /sources/${IDS.tally}`)[0]!.body).toMatchObject({
       kind: "tally",
       secrets: {},
+    });
+  });
+
+  it("adds a MailerLite source with a hidden API token", async () => {
+    const fetch = stubApi({
+      "GET /target": { body: target() },
+      "POST /sources": { status: 201, body: { source: mailerliteSource(), token: null } },
+    });
+    const user = userEvent.setup();
+    const { router } = renderPage(<NewSourcePage kind="mailerlite" />);
+    await user.type(await screen.findByLabelText("Name"), "Newsletter");
+    const token = screen.getByLabelText("API token");
+    expect(token).toHaveAttribute("type", "password");
+    await user.type(token, "example-token-1234");
+    await user.click(screen.getByRole("button", { name: "Add source" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/sources/${IDS.mailerlite}`));
+    expect(requests(fetch, "POST /sources")[0]!.body).toMatchObject({
+      kind: "mailerlite",
+      config: {},
+      secrets: { accessToken: "example-token-1234" },
     });
   });
 

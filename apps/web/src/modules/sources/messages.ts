@@ -25,6 +25,8 @@ export const messages = defineMessages({
     kindGithub: "GitHub repositories with every branch and tag, and their wikis, through a read-only token.",
     kindHubSpot:
       "Contacts, companies, deals, tickets, activities, segments and marketing events through a HubSpot service key.",
+    kindMailerLite:
+      "All subscribers, including those who unsubscribed, with custom fields, groups and segment memberships.",
     kindGmail: "The mailboxes of Google Workspace users, with their labels, through a service account.",
     kindTally: "All accessible forms and drafts, with settings, completed submissions and uploaded files.",
     kindNotion: "The pages and databases of Notion teamspaces, with their files, through an integration.",
@@ -182,6 +184,11 @@ export const messages = defineMessages({
       "Create a service key in HubSpot (Development → Keys → Service keys) with these read scopes, and paste the key. A legacy private app's token works too.",
     hubspotScopes: "Read scopes",
     accessToken: "Access token",
+    // MailerLite
+    mailerliteTitle: "MailerLite",
+    mailerliteHelp:
+      "In MailerLite, go to Integrations → MailerLite API → Generate new token. Paste the token here. MailerLite Classic uses a different API.",
+    apiToken: "API token",
     // Tally Forms
     tallyTitle: "Tally Forms",
     tallyHelp:

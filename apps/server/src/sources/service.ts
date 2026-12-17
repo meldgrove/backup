@@ -232,11 +232,11 @@ export async function sourceViews(db: DbOrTx, rows: SourceRow[], now = new Date(
         agent: null,
       };
     }
-    if (row.kind === "hubspot") {
+    if (row.kind === "hubspot" || row.kind === "mailerlite") {
       const token = decryptOrNull(row.secrets.accessToken);
       return {
         ...base,
-        kind: "hubspot",
+        kind: row.kind,
         config: { accessTokenHint: token ? secretHint(token) : null },
         agent: null,
       };
@@ -316,9 +316,12 @@ function secretsOf(input: ParsedSourceInput, stored: Record<string, string>): Re
     if (!stored.apiKey) throw validationError({ "secrets.apiKey": "Enter the Tally API key" });
     return { apiKey: stored.apiKey };
   }
-  if (input.kind === "hubspot") {
-    const token = input.secrets.accessToken;
-    if (token) return { accessToken: encryptSecret(token.trim()) };
+  if (input.kind === "hubspot" || input.kind === "mailerlite") {
+    const token = input.secrets.accessToken?.trim();
+    if (input.kind === "mailerlite" && token && !/^[\x21-\x7e]+$/.test(token)) {
+      throw validationError({ "secrets.accessToken": "Paste the token as MailerLite shows it" });
+    }
+    if (token) return { accessToken: encryptSecret(token) };
     if (!stored.accessToken) throw validationError({ "secrets.accessToken": "Enter the access token" });
     return { accessToken: stored.accessToken };
   }

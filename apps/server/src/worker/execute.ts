@@ -18,6 +18,7 @@ import { githubOutline } from "../sources/github";
 import { gmailOutline } from "../sources/gmail";
 import { driveOutline } from "../sources/google-drive";
 import { hubspotOutline } from "../sources/hubspot";
+import { mailerliteOutline } from "../sources/mailerlite";
 import { notionOutline } from "../sources/notion";
 import { backupOutline } from "../sources/outline";
 import { personioOutline } from "../sources/personio";
@@ -35,6 +36,7 @@ const LOCAL_KINDS = [
   "s3_bucket",
   "github",
   "hubspot",
+  "mailerlite",
   "gmail",
   "notion",
   "tally",
@@ -142,13 +144,15 @@ async function backupSource(
           ? githubOutline(source, { signal, log })
           : source.kind === "hubspot"
             ? hubspotOutline(source, { signal, log })
-            : source.kind === "gmail"
-              ? gmailOutline(source, { signal, log })
-              : source.kind === "notion"
-                ? notionOutline(source, { signal, log })
-                : source.kind === "tally"
-                  ? tallyOutline(source, { signal, log })
-                  : personioOutline(source, { signal, log });
+            : source.kind === "mailerlite"
+              ? mailerliteOutline(source, { signal, log })
+              : source.kind === "gmail"
+                ? gmailOutline(source, { signal, log })
+                : source.kind === "notion"
+                  ? notionOutline(source, { signal, log })
+                  : source.kind === "tally"
+                    ? tallyOutline(source, { signal, log })
+                    : personioOutline(source, { signal, log });
   const result = await backupOutline({ sourceId: source.id, repository, source: outline, signal, log });
   if (result.errors.length > 0) await appendLog(db, run.id, ...result.errors.slice(0, 150));
   await log(`Snapshot ${result.snapshotId.slice(0, 8)} saved`);

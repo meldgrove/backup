@@ -58,7 +58,7 @@ export type SourceFormValues = {
   /** One owner/name per line. */
   repositories: string;
   token: SecretValue;
-  // HubSpot
+  // HubSpot and MailerLite
   accessToken: SecretValue;
   // Tally Forms
   apiKey: SecretValue;
@@ -104,7 +104,7 @@ export function initialValues(source?: Source): SourceFormValues {
   const personio = source?.kind === "personio" ? source.config : null;
   const s3 = source?.kind === "s3_bucket" ? source.config : null;
   const github = source?.kind === "github" ? source.config : null;
-  const hubspot = source?.kind === "hubspot" ? source.config : null;
+  const tokenConfig = source?.kind === "hubspot" || source?.kind === "mailerlite" ? source.config : null;
   const notion = source?.kind === "notion" ? source.config : null;
   const skip = drive?.skip ?? s3?.skip ?? null;
   const limit = sizeFields(skip?.largerThan ?? null);
@@ -141,7 +141,7 @@ export function initialValues(source?: Source): SourceFormValues {
     organization: github?.organization ?? "",
     repositories: github?.repositories.join("\n") ?? "",
     token: initialSecret(github?.tokenHint != null),
-    accessToken: initialSecret(hubspot?.accessTokenHint != null),
+    accessToken: initialSecret(tokenConfig?.accessTokenHint != null),
     apiKey: initialSecret(source?.kind === "tally" && source.config.apiKeyHint != null),
     notionToken: initialSecret(notion?.tokenHint != null),
     skipVideos: (skip ?? notion?.skip)?.videos ?? false,
@@ -285,7 +285,7 @@ export function toSourceInput(kind: SourceKind, values: SourceFormValues): Sourc
       secrets: token ? { token } : {},
     };
   }
-  if (kind === "hubspot") {
+  if (kind === "hubspot" || kind === "mailerlite") {
     const token = secretPayload(values.accessToken);
     return { ...base, kind, config: {}, secrets: token ? { accessToken: token } : {} };
   }
@@ -332,7 +332,8 @@ export function sourceToInput(source: Source, changes: { enabled?: boolean } = {
     const { organization, repositories } = source.config;
     return { ...base, kind: "github", config: { organization, repositories } };
   }
-  if (source.kind === "hubspot") return { ...base, kind: "hubspot", config: {} };
+  if (source.kind === "hubspot" || source.kind === "mailerlite")
+    return { ...base, kind: source.kind, config: {} };
   if (source.kind === "tally") return { ...base, kind: "tally", config: {} };
   if (source.kind === "notion") return { ...base, kind: "notion", config: { skip: source.config.skip } };
   return {

@@ -30,8 +30,8 @@ import {
 import { sizeText, type SkipRules } from "./skip";
 
 /*
- * The local copy of a Google Drive, S3 bucket, Personio, Gmail or Notion
- * source is an outline: every file of its last snapshot is there with its
+ * The local copy of a source backed up by the worker is an outline:
+ * every file of its last snapshot is there with its
  * size and time, but without its content (an empty, sparse file). Each run:
  *
  *   1. lists the source, leaves out the files its settings skip, and

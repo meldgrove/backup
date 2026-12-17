@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import {
   Building2,
   CloudUpload,
+  ClipboardList,
   FolderGit2,
   Handshake,
   HardDrive,
@@ -44,6 +45,7 @@ export const KIND_ICONS: Record<SourceKind, LucideIcon> = {
   hubspot: Handshake,
   gmail: Mail,
   notion: NotebookText,
+  tally: ClipboardList,
 };
 
 /** What each kind backs up, for the kind chooser and the empty dashboard. */
@@ -56,6 +58,7 @@ export const KIND_TEXTS = {
   hubspot: "kindHubSpot",
   gmail: "kindGmail",
   notion: "kindNotion",
+  tally: "kindTally",
 } as const satisfies Record<SourceKind, keyof typeof messages.en>;
 
 const DAY_KEYS = ["day0", "day1", "day2", "day3", "day4", "day5", "day6"] as const;

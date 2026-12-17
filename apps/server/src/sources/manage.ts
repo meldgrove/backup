@@ -17,6 +17,7 @@ import { testNotion } from "./notion";
 import { removeOutline } from "./outline";
 import { testPersonio } from "./personio";
 import { testS3Bucket } from "./s3-bucket";
+import { testTally } from "./tally";
 import { getSourceRow } from "./service";
 
 /*
@@ -78,6 +79,7 @@ export async function testSource(db: DbOrTx, id: string): Promise<SourceTest> {
   const row = await getSourceRow(db, id);
   if (row.kind === "google_drive") return testDrive(row);
   if (row.kind === "gmail") return testGmail(row);
+  if (row.kind === "tally") return testTally(row);
   if (row.kind === "notion") return testNotion(row);
   if (row.kind === "personio") return testPersonio(row);
   if (row.kind === "s3_bucket") return testS3Bucket(row);

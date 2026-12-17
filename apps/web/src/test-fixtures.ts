@@ -16,6 +16,7 @@ export const IDS = {
   hubspot: "0b5a3e5e-3c1f-4d8e-9f3a-000000000006",
   gmail: "0b5a3e5e-3c1f-4d8e-9f3a-000000000007",
   notion: "0b5a3e5e-3c1f-4d8e-9f3a-000000000008",
+  tally: "0b5a3e5e-3c1f-4d8e-9f3a-000000000009",
   run: "0b5a3e5e-3c1f-4d8e-9f3a-0000000000a1",
 };
 
@@ -125,6 +126,17 @@ export function githubSource(overrides: Partial<Extract<Source, { kind: "github"
     config: { organization: null, repositories: ["acme/website", "acme/handbook"], tokenHint: "…c0de" },
     agent: null,
     ...overrides,
+  };
+}
+
+export function tallySource(): Source {
+  return {
+    ...base,
+    id: IDS.tally,
+    name: "Surveys",
+    kind: "tally",
+    config: { apiKeyHint: "…1234" },
+    agent: null,
   };
 }
 

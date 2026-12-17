@@ -20,10 +20,11 @@ const MAILPIT = process.env.TEST_MAILPIT_URL ?? "http://localhost:8125";
 const SMTP_PORT = Number(process.env.TEST_SMTP_PORT ?? 1035);
 
 const SMTP_PASSWORD = "smtp-password-7f3a";
+const TALLY_KEY = "tly-example-9876";
 const PERSONIO_SECRET = "personio-secret-2c9e";
 /** The heartbeat URL's path authorizes the pings: the command shows only a hint of it. */
 const HEARTBEAT_PATH = "ping/c0ffee-secret-path";
-const SECRETS = [TEST_S3.secretAccessKey, SMTP_PASSWORD, PERSONIO_SECRET, HEARTBEAT_PATH];
+const SECRETS = [TEST_S3.secretAccessKey, SMTP_PASSWORD, PERSONIO_SECRET, TALLY_KEY, HEARTBEAT_PATH];
 
 /** Everything the command printed in this test, and every log call. */
 let printed: string[];
@@ -486,6 +487,20 @@ describe("cli settings … sources", () => {
       code: 1,
       stderr: "No such source\n",
     });
+  });
+
+  it("accepts a Tally API key on stdin and lists only its hint", async () => {
+    const added = await cli(["settings", "apply", "sources"], {
+      kind: "tally",
+      name: "Surveys",
+      schedule: SCHEDULE,
+      retention: DEFAULT_RETENTION,
+      secrets: { apiKey: TALLY_KEY },
+    });
+    expect(added.json()).toMatchObject({ kind: "tally", config: { apiKeyHint: "…9876" } });
+    const [row] = await getDb().select().from(sources);
+    expect(row!.secrets.apiKey).toMatch(/^v1:/);
+    expect((await cli(["settings", "list"])).stdout).toContain("API key …9876");
   });
 
   it("encrypts a Personio client secret and shows its hint", async () => {

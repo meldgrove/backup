@@ -60,6 +60,8 @@ export type SourceFormValues = {
   token: SecretValue;
   // HubSpot
   accessToken: SecretValue;
+  // Tally Forms
+  apiKey: SecretValue;
   // Notion
   notionToken: SecretValue;
   // Files to skip (Google Drive, S3 bucket; Notion: videos and file types)
@@ -140,6 +142,7 @@ export function initialValues(source?: Source): SourceFormValues {
     repositories: github?.repositories.join("\n") ?? "",
     token: initialSecret(github?.tokenHint != null),
     accessToken: initialSecret(hubspot?.accessTokenHint != null),
+    apiKey: initialSecret(source?.kind === "tally" && source.config.apiKeyHint != null),
     notionToken: initialSecret(notion?.tokenHint != null),
     skipVideos: (skip ?? notion?.skip)?.videos ?? false,
     skipFileTypes: (skip ?? notion?.skip)?.fileTypes.join(", ") ?? "",
@@ -286,6 +289,10 @@ export function toSourceInput(kind: SourceKind, values: SourceFormValues): Sourc
     const token = secretPayload(values.accessToken);
     return { ...base, kind, config: {}, secrets: token ? { accessToken: token } : {} };
   }
+  if (kind === "tally") {
+    const key = secretPayload(values.apiKey);
+    return { ...base, kind, config: {}, secrets: key ? { apiKey: key } : {} };
+  }
   if (kind === "notion") {
     const token = secretPayload(values.notionToken);
     const { videos, fileTypes } = skipOf(values);
@@ -326,6 +333,7 @@ export function sourceToInput(source: Source, changes: { enabled?: boolean } = {
     return { ...base, kind: "github", config: { organization, repositories } };
   }
   if (source.kind === "hubspot") return { ...base, kind: "hubspot", config: {} };
+  if (source.kind === "tally") return { ...base, kind: "tally", config: {} };
   if (source.kind === "notion") return { ...base, kind: "notion", config: { skip: source.config.skip } };
   return {
     ...base,

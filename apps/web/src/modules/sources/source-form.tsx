@@ -735,6 +735,33 @@ function HubSpotCard({ values, change, errors, source }: Part & { source?: Sourc
   );
 }
 
+function TallyCard({ values, change, errors, source }: Part & { source?: Source }) {
+  const t = useT(messages);
+  const hint = source?.kind === "tally" ? source.config.apiKeyHint : null;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2>{t("tallyTitle")}</h2>
+        </CardTitle>
+        <CardDescription>{t("tallyHelp")}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <SecretField
+          id="tally-key"
+          label={t("apiKey")}
+          stored={hint !== null}
+          hint={hint}
+          placeholder="tly-…"
+          value={values.apiKey}
+          onChange={(value) => change("apiKey", value)}
+          error={errors["secrets.apiKey"]}
+        />
+      </CardContent>
+    </Card>
+  );
+}
+
 function NotionCard({ values, change, errors, source }: Part & { source?: Source }) {
   const t = useT(messages);
   const hint = source?.kind === "notion" ? source.config.tokenHint : null;
@@ -959,6 +986,7 @@ export function SourceForm({ kind, source }: { kind: SourceKind; source?: Source
         {kind === "github" ? <GithubCard {...part} source={source} /> : null}
         {kind === "hubspot" ? <HubSpotCard {...part} source={source} /> : null}
         {kind === "gmail" ? <GmailCard {...part} source={source} /> : null}
+        {kind === "tally" ? <TallyCard {...part} source={source} /> : null}
         {kind === "notion" ? <NotionCard {...part} source={source} /> : null}
         {kind === "google_drive" || kind === "s3_bucket" || kind === "notion" ? (
           <SkipCard {...part} notion={kind === "notion"} />

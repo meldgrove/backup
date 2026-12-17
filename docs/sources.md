@@ -499,6 +499,37 @@ such as videos ([below](#skip-files)). Pages and databases are always
 backed up; `page.json` keeps a skipped file's name. Notion does not say a
 file's size before it is downloaded, so there is no size limit here.
 
+## Tally Forms
+
+Every run finds all forms the key can access across workspaces, including
+drafts and newly created forms. It saves the form structure and settings,
+questions, completed submissions, uploaded files and signatures. Partial
+submissions and their files are excluded.
+
+1. In Tally, open [Settings → API keys](https://tally.so/settings/api-keys)
+   and create a key. [Tally keys](https://developers.tally.so/api-reference/api-keys)
+   inherit the user's permissions, including permission to make changes.
+   Use an account with access only to the workspaces you want to back up.
+   Backup only reads from Tally.
+2. In Backup, choose **Sources → Add source → Tally Forms**, name the
+   source, set its schedule and retention, and paste the key.
+3. **Test** counts accessible forms. Check that count, then choose
+   **Back up now**.
+
+Each form has a folder named `forms/<form ID>/`. It contains `form.json`,
+`questions.json` and, for forms with completed submissions, one or more
+`submissions-*.ndjson` files. Each line holds one submission. File answers
+keep their original names and point to copies under `uploads/`.
+[Restore](restore.md#tally-forms) explains how to match answers to questions.
+
+Each run reads all forms and completed submissions again. Submissions that
+arrive while Backup reads a form join the next backup. Uploads already
+in the last snapshot are reused. If Tally lists no forms or Backup cannot
+read a form or its submissions completely, the run fails without saving a
+snapshot. A failed file download gives a warning. A deleted form or one
+the key can no longer see drops out of new snapshots and stays in older
+ones until retention removes them.
+
 ## Skip files
 
 Google Drive, S3 bucket and Notion sources back up every file unless their
@@ -529,7 +560,7 @@ file type, and check the run's log after changing the settings.
 
 ## How large sources fit
 
-Google Drive, S3 buckets, Personio, GitHub, HubSpot, Gmail and Notion can hold far more than
+Google Drive, S3 buckets, Personio, GitHub, HubSpot, Gmail, Notion and Tally Forms can hold far more than
 Backup server has room for. Their local copy (`/data/staging/<source id>`) is an
 outline: every file of the last snapshot is there with its size and time,
 but empty (a sparse file that takes no room). Each run:
@@ -707,6 +738,18 @@ skip files by type):
   "retention": { "daily": 14, "weekly": 8, "monthly": 12, "yearly": 0 },
   "config": { "skip": { "videos": true, "fileTypes": ["zip"] } },
   "secrets": { "token": "<the internal integration's secret>" }
+}
+```
+
+**Tally Forms** (all workspaces the API key can access):
+
+```json
+{
+  "kind": "tally",
+  "name": "Surveys",
+  "schedule": { "type": "daily", "time": "03:30" },
+  "retention": { "daily": 14, "weekly": 8, "monthly": 12, "yearly": 0 },
+  "secrets": { "apiKey": "<Tally API key>" }
 }
 ```
 

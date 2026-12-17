@@ -256,8 +256,15 @@ ls-remote` per repository and wiki (six at a time) lists the refs; an
   file systems), `close` removes the spool. The IDs are kept as numbers (8
   bytes each); only a few batches of records are in memory at once, and
   the associations of one batch, handed on as soon as the records before
-  them are complete. An
-  object HubSpot refuses (403) is an error line, and its folders are kept.
+  them are complete. An object HubSpot refuses (403) is an error line,
+  and its folders are kept.
+  The Lists API uses offsets to find every segment. Backup reads each
+  definition with filters and pages through its members by record ID.
+  The Marketing Events API lists events across apps. Backup uses each
+  event's HubSpot ID to page through its participation breakdown.
+  Each segment or event has its own spool folder. Backup accepts it only
+  after reading every page. If the outer listing fails, the whole category
+  keeps its earlier files.
 - **Gmail:** `sources/gmail.ts`, the Gmail API with a token per user: the
   OAuth 2.0 JWT bearer grant, an assertion signed (RS256, `node:crypto`)
   with the service account's key, `sub` the user and the scope

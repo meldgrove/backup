@@ -180,6 +180,16 @@ jq -r '[.id, .properties.email, .properties.firstname, .properties.lastname] | @
   contacts/records-*.ndjson > contacts.csv
 ```
 
+For a segment, open `segments/<list ID>/definition.json` for its object
+type and filters. Match each `recordId` in `members-*.ndjson` to the
+`id` of a record of that type. For a marketing event, open
+`marketing-events/<event ID>/event.json`. Each line in that folder's
+`participants-*.ndjson` links `associations.contact.contactId` to a
+contact and gives its `properties.attendanceState`. Empty segments and
+events have only the JSON file. If you recreate records in HubSpot, map
+the IDs in the backup to the new IDs before rebuilding memberships or
+attendance.
+
 ## Notion
 
 ```sh

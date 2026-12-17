@@ -49,6 +49,8 @@ export const HUBSPOT_SCOPES = [
   "crm.objects.companies.read",
   "crm.objects.deals.read",
   "crm.objects.tickets.read",
+  "crm.segments.read",
+  "crm.objects.marketing_events.read",
   "crm.objects.owners.read",
   "sales-email-read",
   "crm.schemas.contacts.read",

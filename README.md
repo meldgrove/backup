@@ -25,9 +25,9 @@ as Hetzner Object Storage.
 - **GitHub:** every active (not archived) repository of an organization,
   or selected repositories, with every branch, tag and pull request, and
   their wikis, as git bundles, through a read-only token.
-- **HubSpot:** the CRM's contacts, companies, deals, tickets and
-  activities with every property, their associations, the owners and the
-  pipelines, through a service key with read scopes.
+- **HubSpot:** contacts, companies, deals, tickets and activities with
+  their properties, associations, owners and pipelines, plus segments
+  with their members and marketing events with their participants.
 - **Gmail** (Google Workspace): the mailboxes of selected users, each
   message as an `.eml` file with the mailbox's labels, through a service
   account with domain-wide delegation and read-only access.

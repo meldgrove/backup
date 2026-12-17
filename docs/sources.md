@@ -279,6 +279,8 @@ the activities on their timelines (calls, emails, meetings, notes and
 tasks), each with every property (also the sensitive ones the key may
 read); the associations between them, with their labels; the owners, the
 pipelines of deals and tickets, and each object's property definitions.
+Backup also saves segments (formerly lists) with their filters and current
+members, and marketing events with their participants and attendance states.
 Each run saves:
 
 | File                                                            | Content                                                                                                                                                     |
@@ -288,6 +290,10 @@ Each run saves:
 | `associations/<from>-<to>/labels.json`                          | The pair's association types and labels, in both directions                                                                                                 |
 | `properties/<object>.json`                                      | The object's property definitions: names, labels, types, options                                                                                            |
 | `owners.json`, `pipelines/deals.json`, `pipelines/tickets.json` | The owners (also deactivated ones); the pipelines with their stages                                                                                         |
+| `segments/<list ID>/definition.json`                            | The segment's name, object type, processing type, filters and other settings                                                                                |
+| `segments/<list ID>/members-<first record ID>.ndjson`           | Member record IDs and when they joined                                                                                                                      |
+| `marketing-events/<event ID>/event.json`                        | Event details, including custom properties                                                                                                                  |
+| `marketing-events/<event ID>/participants-<first row>.ndjson`   | Participation records with contact IDs, attendance states and times                                                                                         |
 | `export.json`                                                   | When, which account, how many records                                                                                                                       |
 
 1. In HubSpot, as a super admin (or a user with the Developer tools
@@ -299,6 +305,9 @@ Each run saves:
    - `crm.schemas.contacts.read`, `crm.schemas.companies.read`,
      `crm.schemas.deals.read`: the property definitions;
    - `crm.objects.owners.read`: the owners;
+   - `crm.segments.read` for segments and memberships (existing keys with
+     `crm.lists.read` also work);
+   - `crm.objects.marketing_events.read` for events and participation;
    - `sales-email-read`: the content of emails;
    - for the values of sensitive properties (Sensitive Data, on
      _Enterprise_ accounts), also `crm.objects.<object>.sensitive.read`
@@ -319,11 +328,17 @@ October 26, 2026); the token of an existing one works too. Backup sends
 either as a bearer token, as HubSpot asks. When the key is rotated in
 HubSpot, save the new one in Backup before the old one expires.
 
+For an existing source, grant the segment and marketing event read scopes
+to its key. **Test** checks contacts only. Run **Back up now** to check
+the other permissions in the run log.
+
 Each run reads the whole account: the IDs of every record (HubSpot's list,
 not its search, which stops at 10,000 results), then the records in
 batches of 100 with every property, then their associations in batches of
 1,000 (HubSpot's limit), and each pair's association types. That is about
-two requests per 100 records, plus the associations. Backup sends at most
+two requests per 100 records, plus the associations. Each segment adds a
+definition request and one request per page of up to 250 members. Each
+event adds one request per page of up to 100 participants. Backup sends at most
 about 9 requests a second, below the smallest limit of a service key (100
 per 10 seconds); when HubSpot answers that there are too many, every
 request waits as HubSpot asks.
@@ -342,13 +357,18 @@ the scope, the run ends with a warning, and the snapshot keeps that
 object's earlier files. The same holds when an answer is incomplete: a
 batch that leaves out a record without saying it was deleted, or an
 answer with an error other than "not found", keeps the earlier files of
-that object or association pair. When the key may not read a tier of
+that object or association pair. If a membership or participation page
+fails, the snapshot keeps the whole previous folder for that segment or
+event. A failed search for segments or listing of events keeps the
+corresponding top-level folder. When the key may not read a tier of
 sensitive properties, the run ends with a warning naming the scope, and
 the records are saved without those values. A refused token, or
 HubSpot's daily limit, fails the run, which then saves nothing. Not
 backed up: deleted records (in HubSpot's recycle bin), custom objects, the
 history of property values, files and attachments, marketing emails,
-lists and workflows.
+workflows and direct links between events and segments.
+[HubSpot requires write access](https://developers.hubspot.com/docs/api-reference/legacy/marketing/marketing-events/list-associations/get-events-marketingEventId)
+to read those links.
 
 **Privacy:** the CRM holds personal data under the GDPR, as Personio does
 ([above](#personio)): only admins see the backups, every download is in

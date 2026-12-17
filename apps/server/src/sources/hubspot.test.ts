@@ -23,6 +23,8 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 });
 
 type Account = {
+  segments?: { listId: string; members: string[] }[];
+  events?: { objectId: string; contacts: string[] }[];
   /** Record IDs by object, in the order the list answers them. */
   records: Record<string, number[]>;
   /** Associated IDs, by "<from>-<to>" and the from ID. */
@@ -100,6 +102,65 @@ function fakeHubSpot(account: Account) {
     }
     if (url.pathname === "/account-info/v3/details")
       return json({ portalId: 4711, timeZone: "Europe/Berlin" });
+    const after = url.searchParams.get("after");
+    if (url.pathname === "/crm/v3/lists/search" && init?.method === "POST") {
+      const { offset, query } = JSON.parse(String(init.body)) as { offset: number; query: string };
+      if (query !== "") return json({}, 400);
+      const segments = account.segments ?? [];
+      const lists = segments.slice(offset, offset + 2).map(({ listId }) => ({
+        listId,
+        additionalProperties: { hs_folder_name: "Workshops" },
+      }));
+      const next = offset + lists.length;
+      return json({ lists, total: segments.length, offset: next, hasMore: next < segments.length });
+    }
+    const segment = /^\/crm\/v3\/lists\/(\d+)(\/memberships)?$/.exec(url.pathname);
+    if (segment) {
+      const entry = account.segments?.find((item) => item.listId === segment[1]);
+      if (!entry) return json({}, 404);
+      if (segment[2]) {
+        return json(
+          page(
+            entry.members.map((recordId) => ({ recordId, membershipTimestamp: "2026-01-01T00:00:00Z" })),
+            after,
+          ),
+        );
+      }
+      const dynamic = entry.listId === "1";
+      const filters = dynamic && url.searchParams.get("includeFilters") === "true";
+      return json({
+        list: {
+          listId: entry.listId,
+          name: "Workshop",
+          objectTypeId: "0-1",
+          processingType: dynamic ? "DYNAMIC" : "MANUAL",
+          ...(filters ? { filterBranch: { filterBranchType: "OR", filters: [] } } : {}),
+        },
+      });
+    }
+    if (url.pathname === "/marketing/marketing-events/v3") {
+      return json(
+        page(
+          (account.events ?? []).map(({ objectId }) => ({
+            objectId,
+            eventName: "Workshop",
+            customProperties: [{ name: "format", value: "online" }],
+          })),
+          after,
+        ),
+      );
+    }
+    const event = /^\/marketing\/v3\/marketing-events\/participations\/(\d+)\/breakdown$/.exec(url.pathname);
+    if (event) {
+      const entry = account.events?.find((item) => item.objectId === event[1]);
+      if (!entry) return json({}, 404);
+      const rows = entry.contacts.map((contactId) => ({
+        id: "participation/" + contactId,
+        associations: { contact: { contactId }, marketingEvent: { marketingEventId: entry.objectId } },
+        properties: { attendanceState: "ATTENDED", attendanceDurationSeconds: 2400 },
+      }));
+      return json({ total: rows.length, ...page(rows, after) });
+    }
     if (url.pathname === "/crm/v3/owners") {
       const owners =
         url.searchParams.get("archived") === "true"
@@ -405,6 +466,116 @@ describe("the HubSpot export", () => {
     expect(summary.objects).toMatchObject({ contacts: 5, companies: 1, deals: 0, tickets: 0, emails: 0 });
     expect(summary.associations["contacts-companies"]).toBe(2);
     expect(Object.keys(summary.associations)).toHaveLength(ASSOCIATION_PAIRS.length);
+  });
+
+  it("exports every page of segments, filters, members, marketing events and participants", async () => {
+    const fake = fakeHubSpot({
+      records: { contacts: [1, 2, 3] },
+      segments: [
+        { listId: "1", members: ["1", "2", "3"] },
+        { listId: "2", members: [] },
+        { listId: "3", members: ["2"] },
+      ],
+      events: [
+        { objectId: "11", contacts: ["1", "2", "3"] },
+        { objectId: "12", contacts: [] },
+        { objectId: "13", contacts: ["2"] },
+      ],
+    });
+    const outline = outlineOf(fake.fetchImpl, 1);
+    const listing = await outline.list(new Map());
+    expect(listing.errors).toEqual([]);
+    const summary = JSON.parse(
+      String(listing.items.find((item) => item.path === "export.json")!.content),
+    ) as unknown;
+    expect(summary).toMatchObject({ segments: 3, memberships: 4, marketingEvents: 3, participations: 4 });
+    const spooled = listing.items.filter((item) => item.content === undefined);
+    expect(await outline.fetch(spooled, root)).toEqual([]);
+    const read = async (file: string) => JSON.parse(await readFile(path.join(root, file), "utf8")) as unknown;
+    expect(await read("segments/1/definition.json")).toMatchObject({
+      listId: "1",
+      objectTypeId: "0-1",
+      filterBranch: { filterBranchType: "OR" },
+      additionalProperties: { hs_folder_name: "Workshops" },
+    });
+    expect(await read("segments/1/members-3.ndjson")).toMatchObject({
+      recordId: "3",
+      membershipTimestamp: "2026-01-01T00:00:00Z",
+    });
+    expect(await read("segments/3/members-2.ndjson")).toMatchObject({ recordId: "2" });
+    expect(await readdir(path.join(root, "segments/2"))).toEqual(["definition.json"]);
+    expect(await read("marketing-events/11/event.json")).toMatchObject({
+      objectId: "11",
+      customProperties: [{ name: "format", value: "online" }],
+    });
+    expect(await read("marketing-events/11/participants-3.ndjson")).toMatchObject({
+      associations: { contact: { contactId: "3" } },
+      properties: { attendanceState: "ATTENDED", attendanceDurationSeconds: 2400 },
+    });
+    expect(await read("marketing-events/13/participants-1.ndjson")).toMatchObject({
+      associations: { contact: { contactId: "2" } },
+    });
+    expect(await readdir(path.join(root, "marketing-events/12"))).toEqual(["event.json"]);
+    expect(files((await outline.list(new Map())).items)).toEqual(files(listing.items));
+  });
+
+  it("keeps a segment or event together when a later page of its rows is incomplete", async () => {
+    const fake = fakeHubSpot({
+      records: { contacts: [1] },
+      segments: [
+        { listId: "1", members: ["1", "2", "3"] },
+        { listId: "2", members: [] },
+      ],
+      events: [
+        { objectId: "7", contacts: ["1", "2", "3"] },
+        { objectId: "8", contacts: [] },
+      ],
+    });
+    const fetchImpl = (async (input, init) => {
+      const url = new URL(String(input));
+      if (url.searchParams.has("after")) {
+        if (url.pathname.endsWith("/memberships"))
+          return Response.json({ results: [], paging: { next: {} } });
+        if (url.pathname.endsWith("/breakdown")) return Response.json({ results: [], total: 3 });
+      }
+      return fake.fetchImpl(input, init);
+    }) as typeof fetch;
+    const listing = await outlineOf(fetchImpl, 1).list(new Map());
+    expect(listing.errors).toHaveLength(2);
+    expect(listing.keep!("segments/1/members-2.ndjson")).toBe(true);
+    expect(listing.keep!("marketing-events/7/event.json")).toBe(true);
+    const paths = listing.items.map((item) => item.path);
+    expect(paths.some((file) => /^(segments\/1|marketing-events\/7)\//.test(file))).toBe(false);
+    expect(paths).toContain("segments/2/definition.json");
+    expect(paths).toContain("marketing-events/8/event.json");
+  });
+
+  it("keeps the previous folders on an unfinished segment search or missing event scope", async () => {
+    const fake = fakeHubSpot({
+      records: { contacts: [1] },
+      segments: ["1", "2", "3"].map((listId) => ({ listId, members: [] })),
+    });
+    const fetchImpl = (async (input, init) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/crm/v3/lists/search" && JSON.parse(String(init?.body)).offset === 2)
+        return Response.json({ lists: [{ listId: "3" }], offset: 2, total: 3, hasMore: true });
+      if (url.pathname === "/marketing/marketing-events/v3")
+        return Response.json(
+          { errors: [{ context: { requiredGranularScopes: ["crm.objects.marketing_events.read"] } }] },
+          { status: 403 },
+        );
+      return fake.fetchImpl(input, init);
+    }) as typeof fetch;
+    const listing = await outlineOf(fetchImpl).list(new Map());
+    expect(listing.errors).toEqual([
+      "HubSpot could not list segments completely",
+      "HubSpot refused to list marketing events: the access token lacks the scope crm.objects.marketing_events.read",
+    ]);
+    expect(listing.keep!("segments/1/definition.json")).toBe(true);
+    expect(listing.keep!("segments/3/members-1.ndjson")).toBe(true);
+    expect(listing.keep!("marketing-events/7/participants-1.ndjson")).toBe(true);
+    expect(listing.items.some((item) => item.path.startsWith("segments/"))).toBe(false);
+    expect(listing.items.map((item) => item.path)).toContain("contacts/records-1.ndjson");
   });
 
   it("splits records into files at stable boundaries: an unchanged account keeps its versions", async () => {

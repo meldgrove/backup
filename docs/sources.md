@@ -450,6 +450,10 @@ Files that are only linked (external) are not downloaded; `page.json` keeps
 their address. Notion allows about three requests per second: a first
 backup reads every page, about one page per second.
 
+If Notion returns 404 when Backup reads the contents of a synced block
+copy, Backup tries the original block and keeps the copy's reference in
+`page.json`.
+
 When Notion refuses the secret or its search fails, the run fails and saves
 nothing. A page that cannot be read completely (any of its blocks) is listed
 in the run's log, the run ends with a warning, and the snapshot holds the

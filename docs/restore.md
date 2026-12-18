@@ -34,6 +34,14 @@ restic snapshots --tag source:<id>    # the snapshots of one source
 
 The kit lists which tag belongs to which source.
 
+## Bundled IAM and ZITADEL
+
+Follow [IAM's paired restore procedure](https://github.com/meldgrove/iam/blob/main/docs/bundled-operations.md#recover-a-held-generation)
+for encrypted archives in `volumes/identity/`. Only a sealed pair with an
+unspent approval can transfer sign-in while the originals remain stopped.
+After IAM resumes, use the copy for offline reconciliation only. Skip the
+ordinary app database procedure below.
+
 ## A Meldgrove app
 
 Restore into a **new, isolated installation**. Use a separate project, an
@@ -235,6 +243,10 @@ or signature, follow the answer's `path` from the directory containing
 If the run warned about a missing file, check the run log and earlier snapshots.
 
 ## This app (Meldgrove Backup)
+
+If this server [hosts an IAM witness](deployment.md#hosting-an-iam-restore-witness),
+preserve its live ledger separately. Never roll it back with Backup or
+initialize another ledger. If its history is uncertain, stop IAM restores.
 
 Prepare an empty, isolated destination as above. Point the PostgreSQL
 service named `restore` at that destination before running these commands.

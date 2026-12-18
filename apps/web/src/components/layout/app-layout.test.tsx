@@ -42,6 +42,7 @@ function renderAt(path: string, superadmin = true) {
 
 describe("app frame", () => {
   it("shows regular admins backup actions without settings or edit links", async () => {
+    const user = userEvent.setup();
     renderAt(`/sources/${IDS.app}`, false);
     expect(await screen.findByRole("heading", { level: 1, name: "Handbook" })).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Main" });
@@ -53,6 +54,10 @@ describe("app frame", () => {
     expect(screen.getByRole("link", { name: "Backup" })).toHaveAttribute("href", "/");
     expect(screen.queryByRole("link", { name: /Edit/ })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Back up now/ })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Open the administration" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Ada Admin/ }));
+    expect(screen.getByRole("menuitem", { name: "Settings" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Administration" })).not.toBeInTheDocument();
   });
 
   it("shows the navigation as text and where the page sits", async () => {
@@ -63,7 +68,7 @@ describe("app frame", () => {
       within(nav)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Dashboard", "Sources", "Runs", "Target", "Notifications", "Audit log", "Updates"]);
+    ).toEqual(["Dashboard", "Sources", "Runs"]);
     expect(nav.querySelector("svg")).toBeNull();
     expect(within(nav).getByRole("link", { name: "Sources" })).toHaveAttribute("aria-current", "page");
     expect(within(nav).getByRole("link", { name: "Dashboard" })).not.toHaveAttribute("aria-current");
@@ -92,6 +97,29 @@ describe("app frame", () => {
     expect(await within(crumbs).findByText("Handbook")).toHaveAttribute("aria-current", "page");
   });
 
+  it("opens administration for superadmins and keeps the previous page with its filters", async () => {
+    const user = userEvent.setup();
+    const previous = "/runs?kind=backup";
+    renderAt(previous);
+    expect(await screen.findByRole("link", { name: "Open the administration" })).toHaveAttribute(
+      "href",
+      "/settings/target",
+    );
+    await user.click(screen.getByRole("button", { name: /^Ada Admin/ }));
+    const item = screen.getByRole("menuitem", { name: "Administration" });
+    expect(item).toHaveAttribute("href", "/settings/target");
+    await user.click(item);
+    const nav = await screen.findByRole("navigation", { name: "Administration" });
+    expect(
+      within(nav)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Target", "Notifications", "Audit log", "Updates"]);
+    expect(screen.getByRole("link", { name: "Close the administration" })).toHaveAttribute("href", previous);
+    await user.click(screen.getByRole("button", { name: /^Ada Admin/ }));
+    expect(screen.queryByRole("menuitem", { name: "Administration" })).not.toBeInTheDocument();
+  });
+
   it("opens the person's settings from the user menu", async () => {
     const user = userEvent.setup();
     renderAt("/sources");
@@ -99,6 +127,7 @@ describe("app frame", () => {
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
       "Appearance",
       "Settings",
+      "Administration",
       "Keyboard shortcutsCtrl /",
       "Sign out",
     ]);

@@ -1,9 +1,8 @@
 // Generated Meldgrove Deep artwork. The app supplies these tiles to the shared frame.
-// Clear the neutral background behind the tile's curved corners in @meldgrove/ui 0.2.4.
 // prettier-ignore
 export const appIcons = {
   hub: (
-    <svg aria-hidden="true" data-app-tile="" viewBox="0 0 32 32" className="size-full! [.bg-primary:has(>&)]:bg-transparent!">
+    <svg aria-hidden="true" data-app-tile="" viewBox="0 0 32 32" className="size-full!">
       <path fill="#008365" d="M9.3 0H28.5A3.5 3.5 0 0 1 32 3.5V22.7A9.3 9.3 0 0 1 22.7 32H3.5A3.5 3.5 0 0 1 0 28.5V9.3A9.3 9.3 0 0 1 9.3 0Z" />
       <g fill="#FFFFFF" transform="translate(4 4)">
         <path d="M3 13V8Q3 3 8 3H11V8Q11 13 6 13ZM13 10V7Q13 3 17 3H21V6Q21 10 17 10ZM3 21V19Q3 15 7 15H11V17Q11 21 7 21ZM13 21V17Q13 12 18 12H21V16Q21 21 16 21Z" />
@@ -11,7 +10,7 @@ export const appIcons = {
     </svg>
   ),
   helpdesk: (
-    <svg aria-hidden="true" data-app-tile="" viewBox="0 0 32 32" className="size-full! [.bg-primary:has(>&)]:bg-transparent!">
+    <svg aria-hidden="true" data-app-tile="" viewBox="0 0 32 32" className="size-full!">
       <path fill="#008365" d="M9.3 0H28.5A3.5 3.5 0 0 1 32 3.5V22.7A9.3 9.3 0 0 1 22.7 32H3.5A3.5 3.5 0 0 1 0 28.5V9.3A9.3 9.3 0 0 1 9.3 0Z" />
       <g fill="#FFFFFF" transform="translate(4 4)">
         <g transform="rotate(-13 12 12)">
@@ -21,7 +20,7 @@ export const appIcons = {
     </svg>
   ),
   crm: (
-    <svg aria-hidden="true" data-app-tile="" viewBox="0 0 32 32" className="size-full! [.bg-primary:has(>&)]:bg-transparent!">
+    <svg aria-hidden="true" data-app-tile="" viewBox="0 0 32 32" className="size-full!">
       <path fill="#CD4B0C" d="M9.3 0H28.5A3.5 3.5 0 0 1 32 3.5V22.7A9.3 9.3 0 0 1 22.7 32H3.5A3.5 3.5 0 0 1 0 28.5V9.3A9.3 9.3 0 0 1 9.3 0Z" />
       <g fill="#FFFFFF" transform="translate(4 4)">
         <circle cx="8.8" cy="8" r="4.3" />
@@ -31,7 +30,7 @@ export const appIcons = {
     </svg>
   ),
   event: (
-    <svg aria-hidden="true" data-app-tile="" viewBox="0 0 32 32" className="size-full! [.bg-primary:has(>&)]:bg-transparent!">
+    <svg aria-hidden="true" data-app-tile="" viewBox="0 0 32 32" className="size-full!">
       <path fill="#CD4B0C" d="M9.3 0H28.5A3.5 3.5 0 0 1 32 3.5V22.7A9.3 9.3 0 0 1 22.7 32H3.5A3.5 3.5 0 0 1 0 28.5V9.3A9.3 9.3 0 0 1 9.3 0Z" />
       <g fill="#FFFFFF" transform="translate(4 4)">
         <path d="M2.4 9.5V7.5Q2.4 4.5 5.4 4.5H18.6Q21.6 4.5 21.6 7.5V9.5ZM2.4 11.4H21.6V18Q21.6 21.5 18.1 21.5H5.9Q2.4 21.5 2.4 18ZM14.9 19.2H16.1Q19 19.2 19 16.3V14.1H17.8Q14.9 14.1 14.9 17Z" fillRule="evenodd" />
@@ -40,7 +39,7 @@ export const appIcons = {
     </svg>
   ),
   iam: (
-    <svg aria-hidden="true" data-app-tile="" viewBox="0 0 32 32" className="size-full! [.bg-primary:has(>&)]:bg-transparent!">
+    <svg aria-hidden="true" data-app-tile="" viewBox="0 0 32 32" className="size-full!">
       <path fill="#737373" d="M9.3 0H28.5A3.5 3.5 0 0 1 32 3.5V22.7A9.3 9.3 0 0 1 22.7 32H3.5A3.5 3.5 0 0 1 0 28.5V9.3A9.3 9.3 0 0 1 9.3 0Z" />
       <g fill="#FFFFFF" transform="translate(4 4)">
         <path fillRule="evenodd" d="M12 1.5Q16 4 21 4.7V11.1C21 16.2 17 20.5 12 22.5C7 20.5 3 16.2 3 11.1V4.7Q8 4 12 1.5ZM12 7.1A3 3 0 0 0 10.8 12.85L10 16.7H14L13.2 12.85A3 3 0 0 0 12 7.1Z" />
@@ -48,7 +47,7 @@ export const appIcons = {
     </svg>
   ),
   backup: (
-    <svg aria-hidden="true" data-app-tile="" viewBox="0 0 32 32" className="size-full! [.bg-primary:has(>&)]:bg-transparent!">
+    <svg aria-hidden="true" data-app-tile="" viewBox="0 0 32 32" className="size-full!">
       <path fill="#737373" d="M9.3 0H28.5A3.5 3.5 0 0 1 32 3.5V22.7A9.3 9.3 0 0 1 22.7 32H3.5A3.5 3.5 0 0 1 0 28.5V9.3A9.3 9.3 0 0 1 9.3 0Z" />
       <g fill="#FFFFFF" transform="translate(4 4)">
         <ellipse cx="12" cy="5.6" rx="8.8" ry="3.5" />

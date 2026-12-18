@@ -137,7 +137,8 @@ Steps:
    it. Longer periods protect longer and cost more storage; keep
    `NoncurrentDays` longer than the lock.
 
-5. In the app, under **Settings → Target**: endpoint
+5. As a superadmin, open **Administration** from the user menu or the shield
+   in the header. Under **Settings → Target**, enter the endpoint
    `https://hel1.your-objectstorage.com`, region `hel1`, the bucket, the
    key. **Test connection**, then **Create repository**: the app generates
    the repository password. The page shows what the bucket protects

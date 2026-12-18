@@ -33,6 +33,19 @@ upgrades, automatic updates, and what the app backs up of itself. Every environm
   for the forms and completed responses, plus one part of their uploads.
   The volume must keep empty files sparse (ext4, XFS and Btrfs do).
 
+## Hosting an IAM restore witness
+
+If bundled IAM runs on a different server, the Backup server can keep
+IAM's record of single-use restore approvals. One administrator can run
+both hosts. Separate administration adds protection against a compromised
+administrator account.
+
+Follow the [IAM witness setup](https://github.com/meldgrove/iam/blob/main/docs/bundled-restore.md#on-the-backup-server)
+on the host. The witness uses its own restricted SSH key, system account
+and dedicated storage outside Docker. Keep it independent of the Backup
+database, repository and server rollbacks. The Backup app and its agents
+have no role in approving restores.
+
 ## What runs
 
 Each [release](https://github.com/meldgrove/backup/releases) publishes the

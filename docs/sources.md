@@ -279,9 +279,11 @@ the activities on their timelines (calls, emails, meetings, notes and
 tasks), each with every property (also the sensitive ones the key may
 read); the associations between them, with their labels; the owners, the
 pipelines of deals and tickets, and each object's property definitions.
-Backup also saves segments (formerly lists) with their filters and current
-members, and marketing events with their participants and attendance states.
-Each run saves:
+You can include segments (formerly lists) with their filters and current
+members, marketing events with their participants and attendance states,
+or both. These options are off for new sources.
+
+The snapshot contains the files for the data you select.
 
 | File                                                            | Content                                                                                                                                                     |
 | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -298,21 +300,26 @@ Each run saves:
 
 1. In HubSpot, as a super admin (or a user with the Developer tools
    access permission), create a service key (**Development** → **Keys** →
-   **Service keys** → **Create service key**) with these read scopes and
-   no others:
+   **Service keys** → **Create service key**). Grant the read scopes
+   for the CRM data you need.
    - `crm.objects.contacts.read`, `crm.objects.companies.read`,
      `crm.objects.deals.read` and `crm.objects.tickets.read`: the records;
    - `crm.schemas.contacts.read`, `crm.schemas.companies.read`,
      `crm.schemas.deals.read`: the property definitions;
    - `crm.objects.owners.read`: the owners;
-   - `crm.segments.read` for segments and memberships (existing keys with
-     `crm.lists.read` also work);
-   - `crm.objects.marketing_events.read` for events and participation;
    - `sales-email-read`: the content of emails;
    - for the values of sensitive properties (Sensitive Data, on
      _Enterprise_ accounts), also `crm.objects.<object>.sensitive.read`
      and `crm.objects.<object>.highly_sensitive.read` for `contacts`,
      `companies`, `deals` and `tickets`.
+
+   Grant either of the following permissions only if you enable the
+   corresponding option in Backup.
+
+   - **Segments and memberships** requires `crm.segments.read`. Existing
+     keys with `crm.lists.read` also work.
+   - **Marketing events and participants** requires
+     `crm.objects.marketing_events.read`.
 
    Calls, meetings, notes and tasks are read with the contacts scope.
    Whether an account asks for more is not verified: when HubSpot refuses
@@ -320,19 +327,24 @@ Each run saves:
 
 2. Copy the key (on its page: **Show**, then **Copy**).
 3. In Backup, add a source of the kind **HubSpot** with the key as the
-   access token. It is stored encrypted and never shown again.
-4. **Test** reads the account's ID and one contact.
+   access token. It is stored encrypted and never shown again. Turn on
+   the optional categories you want to back up.
+4. **Test** reads the account's ID and one contact. Use **Back up now**
+   to check the other permissions in the run log.
 
 HubSpot no longer lets accounts create legacy private apps (since
 October 26, 2026); the token of an existing one works too. Backup sends
 either as a bearer token, as HubSpot asks. When the key is rotated in
 HubSpot, save the new one in Backup before the old one expires.
 
-For an existing source, grant the segment and marketing event read scopes
-to its key. **Test** checks contacts only. Run **Back up now** to check
-the other permissions in the run log.
+Existing CRM backups need no new permissions. On the first run after
+upgrading, **Keep previous coverage** continues each category that the
+last snapshot counted (even if empty) or that still has files in the local
+manifest. You can also choose **Include** or **Exclude** before that run.
+Turning a category off stops its API requests and leaves it out of new
+snapshots. Earlier snapshots remain available under your retention policy.
 
-Each run reads the whole account: the IDs of every record (HubSpot's list,
+Each run reads the selected data: the IDs of every record (HubSpot's list,
 not its search, which stops at 10,000 results), then the records in
 batches of 100 with every property, then their associations in batches of
 1,000 (HubSpot's limit), and each pair's association types. That is about
@@ -732,12 +744,15 @@ archived; or `repositories`: `owner/name`, at most 200, without
 With `"config": { "repositories": ["acme/website", "acme/handbook"] }`
 instead, it backs up these repositories only.
 
-**HubSpot** (no `config`; the service key as `accessToken`):
+**HubSpot** takes the service key as `accessToken`. To include optional
+data, set `segments` or `marketingEvents` to `true` in `config`. If you omit
+an option, it defaults to off for a new source and stays unchanged on edits.
 
 ```json
 {
   "kind": "hubspot",
   "name": "CRM",
+  "config": { "segments": false, "marketingEvents": false },
   "schedule": { "type": "daily", "time": "00:30" },
   "retention": { "daily": 14, "weekly": 8, "monthly": 12, "yearly": 0 },
   "secrets": { "accessToken": "<access token>" }

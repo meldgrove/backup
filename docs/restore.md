@@ -188,6 +188,12 @@ jq -r '[.id, .properties.email, .properties.firstname, .properties.lastname] | @
   contacts/records-*.ndjson > contacts.csv
 ```
 
+Segments and marketing events are optional. Check `export.json` for
+`segments` and `marketingEvents`. A missing count means the category
+was skipped or predates support for it. Zero means the list was empty.
+A `null` count means the read was incomplete and some files may be
+from an earlier backup.
+
 For a segment, open `segments/<list ID>/definition.json` for its object
 type and filters. Match each `recordId` in `members-*.ndjson` to the
 `id` of a record of that type. For a marketing event, open

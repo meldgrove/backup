@@ -49,8 +49,6 @@ export const HUBSPOT_SCOPES = [
   "crm.objects.companies.read",
   "crm.objects.deals.read",
   "crm.objects.tickets.read",
-  "crm.segments.read",
-  "crm.objects.marketing_events.read",
   "crm.objects.owners.read",
   "sales-email-read",
   "crm.schemas.contacts.read",
@@ -695,7 +693,8 @@ function GithubCard({ values, change, errors, source }: Part & { source?: Source
 
 function HubSpotCard({ values, change, errors, source }: Part & { source?: Source }) {
   const t = useT(messages);
-  const hint = source?.kind === "hubspot" ? source.config.accessTokenHint : null;
+  const config = source?.kind === "hubspot" ? source.config : null;
+  const hint = config?.accessTokenHint ?? null;
   return (
     <Card>
       <CardHeader>
@@ -720,6 +719,45 @@ function HubSpotCard({ values, change, errors, source }: Part & { source?: Sourc
             ))}
           </ul>
         </section>
+        {(["segments", "marketingEvents"] as const).map((field) => {
+          const label = t(field === "segments" ? "hubspotSegments" : "hubspotMarketingEvents");
+          const description = (
+            <span className="wrap-anywhere">
+              {t(field === "segments" ? "hubspotSegmentsHint" : "hubspotMarketingEventsHint")}
+            </span>
+          );
+          const id = "hubspot-" + field;
+          if (config && config[field] === undefined) {
+            return (
+              <Field key={field}>
+                <FieldLabel htmlFor={id}>{label}</FieldLabel>
+                <NativeSelect
+                  id={id}
+                  aria-describedby={id + "-hint"}
+                  value={String(values[field] ?? "previous")}
+                  onChange={({ target }) =>
+                    change(field, target.value === "previous" ? undefined : target.value === "true")
+                  }
+                >
+                  <NativeSelectOption value="previous">{t("hubspotPrevious")}</NativeSelectOption>
+                  <NativeSelectOption value="true">{t("hubspotInclude")}</NativeSelectOption>
+                  <NativeSelectOption value="false">{t("hubspotExclude")}</NativeSelectOption>
+                </NativeSelect>
+                <FieldDescription id={id + "-hint"}>{description}</FieldDescription>
+              </Field>
+            );
+          }
+          return (
+            <SwitchField
+              key={field}
+              id={id}
+              label={label}
+              hint={description}
+              checked={values[field] ?? false}
+              onChange={(checked) => change(field, checked)}
+            />
+          );
+        })}
         <SecretField
           id="hubspot-token"
           label={t("accessToken")}

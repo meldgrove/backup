@@ -24,7 +24,7 @@ export const messages = defineMessages({
     kindS3Bucket: "The files in an S3-compatible bucket, such as an app's uploads, through a read-only key.",
     kindGithub: "GitHub repositories with every branch and tag, and their wikis, through a read-only token.",
     kindHubSpot:
-      "Contacts, companies, deals, tickets, activities, segments and marketing events through a HubSpot service key.",
+      "Contacts, companies, deals, tickets and activities, with optional segments and marketing events.",
     kindMailerLite:
       "All subscribers, including those who unsubscribed, with custom fields, groups and segment memberships.",
     kindGmail: "The mailboxes of Google Workspace users, with their labels, through a service account.",
@@ -183,6 +183,13 @@ export const messages = defineMessages({
     hubspotHelp:
       "Create a service key in HubSpot (Development → Keys → Service keys) with these read scopes, and paste the key. A legacy private app's token works too.",
     hubspotScopes: "Read scopes",
+    hubspotSegments: "Segments and memberships",
+    hubspotMarketingEvents: "Marketing events and participants",
+    hubspotSegmentsHint: "Requires crm.segments.read or the older crm.lists.read permission.",
+    hubspotMarketingEventsHint: "Requires crm.objects.marketing_events.read.",
+    hubspotPrevious: "Keep previous coverage",
+    hubspotInclude: "Include",
+    hubspotExclude: "Exclude",
     accessToken: "Access token",
     // MailerLite
     mailerliteTitle: "MailerLite",

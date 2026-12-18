@@ -462,7 +462,38 @@ describe("the HubSpot export", () => {
     expect(Object.keys(summary.associations)).toHaveLength(ASSOCIATION_PAIRS.length);
   });
 
+  it.each([
+    [{}, false, false],
+    [{ segments: true }, true, false],
+    [{ marketingEvents: true }, false, true],
+  ] as const)("only requests the selected HubSpot data for %j", async (config, segments, events) => {
+    source.config = config;
+    const fake = fakeHubSpot({ records: { contacts: [1] } });
+    const listing = await outlineOf(fake.fetchImpl).list(new Map());
+    expect(listing.warnings).toEqual([]);
+    expect(fake.calls.includes("POST /crm/v3/lists/search")).toBe(segments);
+    expect(fake.calls.includes("GET /marketing/marketing-events/v3")).toBe(events);
+    expect(listing.items.some((item) => item.path === "contacts/records-1.ndjson")).toBe(true);
+    const summary = JSON.parse(String(listing.items.find((item) => item.path === "export.json")!.content));
+    expect(summary.segments).toBe(segments ? 0 : undefined);
+    expect(summary.marketingEvents).toBe(events ? 0 : undefined);
+  });
+
+  it("continues an older source's existing coverage unless explicitly turned off", async () => {
+    const previous = new Map([["segments/3/definition.json", "old"]]);
+    const fake = fakeHubSpot({ records: { contacts: [1] }, segments: [{ listId: "3", members: ["1"] }] });
+    const updated = await outlineOf(fake.fetchImpl).list(previous);
+    expect(updated.items.map((item) => item.path)).toContain("segments/3/members-1.ndjson");
+    expect(fake.calls).not.toContain("GET /marketing/marketing-events/v3");
+    source.config = { segments: false };
+    fake.calls.length = 0;
+    const disabled = await outlineOf(fake.fetchImpl).list(previous);
+    expect(fake.calls).not.toContain("POST /crm/v3/lists/search");
+    expect(disabled.keep!("segments/3/definition.json")).toBe(false);
+  });
+
   it("exports every page of segments, filters, members, marketing events and participants", async () => {
+    source.config = { segments: true, marketingEvents: true };
     const fake = fakeHubSpot({
       records: { contacts: [1, 2, 3] },
       segments: [
@@ -514,6 +545,7 @@ describe("the HubSpot export", () => {
   });
 
   it("keeps a segment or event together when a later page of its rows is incomplete", async () => {
+    source.config = { segments: true, marketingEvents: true };
     const fake = fakeHubSpot({
       records: { contacts: [1] },
       segments: [
@@ -545,6 +577,7 @@ describe("the HubSpot export", () => {
   });
 
   it("keeps the previous folders on an unfinished segment search or missing event scope", async () => {
+    source.config = { segments: true, marketingEvents: true };
     const fake = fakeHubSpot({
       records: { contacts: [1] },
       segments: ["1", "2", "3"].map((listId) => ({ listId, members: [] })),

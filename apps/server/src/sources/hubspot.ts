@@ -1,7 +1,7 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { SourceTest } from "@backup/shared/api/sources";
+import { hubspotConfigSchema, type HubSpotConfig, type SourceTest } from "@backup/shared/api/sources";
 import { AppError } from "../http/errors";
 import { chunkLimits, ChunkWriter, exportFile, spoolDir, spoolFiles, type ChunkLimits } from "./export-spool";
 import type { OutlineItem, OutlineSource } from "./outline";
@@ -827,6 +827,7 @@ export function hubspotOutline(
   options: ClientOptions & {
     signal: AbortSignal;
     log: (line: string) => Promise<void>;
+    inheritCoverage?: (saved: Required<HubSpotConfig>) => Promise<HubSpotConfig>;
     /** Records per file, at most. */
     chunkRecords?: number;
   },
@@ -836,7 +837,7 @@ export function hubspotOutline(
   const limits = chunkLimits(options.chunkRecords ?? CHUNK_RECORDS);
 
   return {
-    async list() {
+    async list(previous) {
       await rm(spool, { recursive: true, force: true });
       await mkdir(spool, { recursive: true });
       const items: OutlineItem[] = [];
@@ -1000,8 +1001,18 @@ export function hubspotOutline(
         );
         return { count: complete ? seen.size : null, rows: complete ? rows : null };
       };
-      const segments = await groups("segments");
-      const events = await groups("marketing-events");
+      let include = hubspotConfigSchema.parse(source.config);
+      if (include.segments === undefined || include.marketingEvents === undefined) {
+        // A failed read can leave earlier files in place even when the count is unknown.
+        const hadFiles = (folder: string) => {
+          for (const file of previous.keys()) if (file.startsWith(folder)) return true;
+          return false;
+        };
+        const saved = { segments: hadFiles("segments/"), marketingEvents: hadFiles("marketing-events/") };
+        include = options.inheritCoverage ? await options.inheritCoverage(saved) : { ...saved, ...include };
+      }
+      const segments = include.segments ? await groups("segments") : undefined;
+      const events = include.marketingEvents ? await groups("marketing-events") : undefined;
 
       items.push(
         exportFile("export.json", {
@@ -1011,10 +1022,10 @@ export function hubspotOutline(
           objects: Object.fromEntries(OBJECT_TYPES.map((object) => [object, counts.get(object) ?? null])),
           associations: links,
           owners,
-          segments: segments.count,
-          memberships: segments.rows,
-          marketingEvents: events.count,
-          participations: events.rows,
+          segments: segments?.count,
+          memberships: segments?.rows,
+          marketingEvents: events?.count,
+          participations: events?.rows,
           problems: errors.length,
         }),
       );

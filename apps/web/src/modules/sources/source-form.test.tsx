@@ -16,6 +16,7 @@ import {
   target,
 } from "@/test-fixtures";
 import { renderPage, requests, stubApi } from "@/test-utils";
+import { sourceToInput } from "./form";
 import { EditSourcePage, NewSourcePage } from "./source-form-page";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -618,8 +619,15 @@ describe("source form", () => {
     expect(screen.getByText(/Development → Keys → Service keys/)).toBeVisible();
     const scopes = screen.getByRole("region", { name: "Read scopes" });
     expect(within(scopes).getByText("crm.objects.contacts.read")).toBeVisible();
-    expect(within(scopes).getByText("crm.segments.read")).toBeVisible();
-    expect(within(scopes).getByText("crm.objects.marketing_events.read")).toBeVisible();
+    expect(within(scopes).queryByText("crm.segments.read")).toBeNull();
+    expect(within(scopes).queryByText("crm.objects.marketing_events.read")).toBeNull();
+    const segments = screen.getByRole("switch", { name: "Segments and memberships" });
+    const events = screen.getByRole("switch", { name: "Marketing events and participants" });
+    expect(segments).not.toBeChecked();
+    expect(events).not.toBeChecked();
+    expect(segments).toHaveAccessibleDescription(/crm\.segments\.read.*crm\.lists\.read/);
+    expect(events).toHaveAccessibleDescription(/crm\.objects\.marketing_events\.read/);
+    await user.click(segments);
     expect(within(scopes).getByText("sales-email-read")).toBeVisible();
     // Write-only: hidden while typed.
     const token = screen.getByLabelText("Access token");
@@ -630,16 +638,21 @@ describe("source form", () => {
     expect(requests(fetch, "POST /sources")[0]!.body).toMatchObject({
       kind: "hubspot",
       name: "CRM",
-      config: {},
+      config: { segments: true, marketingEvents: false },
       secrets: { accessToken: "pat-eu1-0000" },
     });
     await waitFor(() => expect(router.state.location.pathname).toBe(`/sources/${IDS.hubspot}`));
   });
 
-  it("keeps a stored HubSpot token unless it is replaced", async () => {
+  it("keeps both HubSpot choices through pause, resume and edits without resending the key", async () => {
+    const config = { segments: false, marketingEvents: true };
+    const source = hubspotSource({ config: { ...config, accessTokenHint: "…c0de" } });
+    for (const enabled of [false, true]) {
+      expect(sourceToInput(source, { enabled }).config).toEqual(config);
+    }
     const fetch = stubApi({
       "GET /target": { body: target() },
-      [`GET /sources/${IDS.hubspot}`]: { body: hubspotSource() },
+      [`GET /sources/${IDS.hubspot}`]: { body: source },
       [`PUT /sources/${IDS.hubspot}`]: {
         status: 422,
         body: {
@@ -654,14 +667,32 @@ describe("source form", () => {
     const user = userEvent.setup();
     renderPage(<EditSourcePage id={IDS.hubspot} />);
     expect(await screen.findByText("Stored (…c0de)")).toBeVisible();
+    expect(screen.getByRole("switch", { name: "Marketing events and participants" })).toBeChecked();
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(requests(fetch, `PUT /sources/${IDS.hubspot}`)).toHaveLength(1));
     expect(requests(fetch, `PUT /sources/${IDS.hubspot}`)[0]!.body).toMatchObject({
       kind: "hubspot",
-      config: {},
+      config,
       secrets: {},
     });
     expect(await screen.findByText("Enter the access token")).toBeVisible();
+  });
+
+  it("lets a pre-upgrade HubSpot source inherit one choice and change the other", async () => {
+    const path = `/sources/${IDS.hubspot}`;
+    const fetch = stubApi({
+      "GET /target": { body: target() },
+      [`GET ${path}`]: { body: hubspotSource() },
+      [`PUT ${path}`]: { body: hubspotSource() },
+    });
+    const user = userEvent.setup();
+    renderPage(<EditSourcePage id={IDS.hubspot} />);
+    const segments = await screen.findByRole("combobox", { name: "Segments and memberships" });
+    expect(segments).toHaveDisplayValue("Keep previous coverage");
+    await user.selectOptions(segments, "Exclude");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(requests(fetch, `PUT ${path}`)).toHaveLength(1));
+    expect(requests(fetch, `PUT ${path}`)[0]!.body).toHaveProperty("config", { segments: false });
   });
 
   it("asks for the Gmail mailboxes, each once, and a service account key with Gmail's scope", async () => {

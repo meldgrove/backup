@@ -368,8 +368,11 @@ export const githubConfigViewSchema = z.object({
 
 /* ---------- HubSpot ---------- */
 
-/** Nothing to set: the access token says which account. */
-export const hubspotConfigSchema = z.object({});
+/** New sources start with CRM records only. Omitted choices on an edit stay unchanged. */
+export const hubspotConfigSchema = z.object({
+  segments: z.boolean().optional(),
+  marketingEvents: z.boolean().optional(),
+});
 export type HubSpotConfig = z.infer<typeof hubspotConfigSchema>;
 
 /** A service key (or a legacy private app's token) with read scopes. */

@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { AGENT_TOKEN_PREFIX } from "@backup/shared/api/agent";
+import { hubspotConfigSchema } from "@backup/shared/api/sources";
 import type {
   DriveConfig,
   GithubConfig,
@@ -234,10 +235,11 @@ export async function sourceViews(db: DbOrTx, rows: SourceRow[], now = new Date(
     }
     if (row.kind === "hubspot" || row.kind === "mailerlite") {
       const token = decryptOrNull(row.secrets.accessToken);
+      const coverage = row.kind === "hubspot" ? hubspotConfigSchema.parse(row.config) : {};
       return {
         ...base,
         kind: row.kind,
-        config: { accessTokenHint: token ? secretHint(token) : null },
+        config: { ...coverage, accessTokenHint: token ? secretHint(token) : null },
         agent: null,
       };
     }
@@ -329,6 +331,7 @@ function secretsOf(input: ParsedSourceInput, stored: Record<string, string>): Re
 }
 
 function configOf(input: ParsedSourceInput): Record<string, unknown> {
+  if (input.kind === "hubspot") return { segments: false, marketingEvents: false, ...input.config };
   if (input.kind === "google_drive" || input.kind === "gmail") return input.config;
   if (input.kind === "personio")
     return { ...input.config, baseUrl: input.config.baseUrl.replace(/\/+$/, "") };
@@ -378,7 +381,12 @@ export async function updateSource(db: DbOrTx, id: string, input: ParsedSourceIn
       enabled: input.enabled,
       schedule: input.schedule,
       retention: input.retention,
-      config: configOf(input),
+      // Merge only explicit choices. Older clients send {} and the worker may
+      // have filled in the inherited choices since this edit started.
+      config:
+        input.kind === "hubspot"
+          ? sql`${sources.config} || ${JSON.stringify(input.config)}::jsonb`
+          : configOf(input),
       secrets: secretsOf(input, current.secrets),
       ...(scheduleChanged || (!current.enabled && input.enabled)
         ? { nextRunAt: nextRunAfter(input.schedule, new Date(), config().TZ) }

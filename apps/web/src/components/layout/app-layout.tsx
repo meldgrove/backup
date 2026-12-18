@@ -43,7 +43,7 @@ export function AppLayout() {
   const tSources = useT(sourceMessages);
   const tPreferences = useT(preferencesMessages);
   const router = useRouter();
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const { pathname, href } = useRouterState({ select: (state) => state.location });
   const record = useRecordName(recordOf(pathname));
   const { theme, setTheme } = useTheme();
   const appName = useAuthConfig()?.appName || DEFAULT_APP_NAME;
@@ -54,6 +54,7 @@ export function AppLayout() {
   const nav: NavGroup[] = NAVIGATION.filter((group) => group.key !== "settings" || me.isSuperadmin).map(
     (group) => ({
       label: t(group.key),
+      admin: group.key === "settings",
       items: group.items.map((item) => ({ label: t(item.key), href: item.to, shortcut: item.shortcut })),
     }),
   );
@@ -82,9 +83,9 @@ export function AppLayout() {
         applications={applications}
         app={{ name: DEFAULT_APP_NAME, icon: appIcons.backup }}
         nav={nav}
-        pathname={pathname}
+        pathname={href}
         link={AppLink}
-        navigate={(href) => void router.navigate({ to: href })}
+        navigate={(href) => void router.navigate({ href })}
         user={{
           name: me.name || me.email,
           email: me.email,

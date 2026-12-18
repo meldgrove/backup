@@ -94,9 +94,9 @@ Follow the [development setup](CONTRIBUTING.md#development-setup) to
 start the services, migrate the database and review the staff mapping.
 After applying the reviewed mapping, sign in as `grace@example.org` (admin)
 or `lin@example.org` (superadmin).
-Set the target under
-**Settings → Target** with the values in `.env.example`, create the
-repository, then add a source.
+As a superadmin, open **Administration** from the user menu or the shield
+in the header. Under **Settings → Target**, enter the values from
+`.env.example`, create the repository, then add a source.
 
 ## License
 

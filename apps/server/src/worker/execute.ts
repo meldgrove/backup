@@ -25,6 +25,7 @@ import { personioOutline } from "../sources/personio";
 import { s3BucketOutline } from "../sources/s3-bucket";
 import { getSourceRow } from "../sources/service";
 import { tallyOutline } from "../sources/tally";
+import { inheritHubSpotCoverage } from "./hubspot";
 import { runMaintenance } from "./maintenance";
 
 type RunRow = typeof runs.$inferSelect;
@@ -143,7 +144,11 @@ async function backupSource(
         : source.kind === "github"
           ? githubOutline(source, { signal, log })
           : source.kind === "hubspot"
-            ? hubspotOutline(source, { signal, log })
+            ? hubspotOutline(source, {
+                signal,
+                log,
+                inheritCoverage: (saved) => inheritHubSpotCoverage(db, source.id, repository, signal, saved),
+              })
             : source.kind === "mailerlite"
               ? mailerliteOutline(source, { signal, log })
               : source.kind === "gmail"

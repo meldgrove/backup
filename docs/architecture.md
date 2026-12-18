@@ -241,7 +241,7 @@ ls-remote` per repository and wiki (six at a time) lists the refs; an
   private app's token), at most three requests at a time and about nine a
   second; a 429 holds back every request, also those already waiting
   (`Retry-After`, else 10 seconds), the daily limit and a refused token
-  fail the run. `list` reads the whole account: each object's property
+  fail the run. `list` reads the selected data: each object's property
   names (also the sensitive tiers; a tier whose values the key may not
   read is a warning), its IDs (CRM v3 list, in pages of 100), its records
   (batch read, 100 per request, every property), the association types and
@@ -260,6 +260,12 @@ ls-remote` per repository and wiki (six at a time) lists the refs; an
   the associations of one batch, handed on as soon as the records before
   them are complete. An object HubSpot refuses (403) is an error line,
   and its folders are kept.
+  Segments and marketing events are independent, opt-in reads. On the
+  first run of an older source, `worker/hubspot.ts` checks the latest
+  snapshot tagged for the source. A numeric count in `export.json`
+  (including zero) or files in the previous manifest keep the category
+  enabled. The worker fills in only missing choices in the source config.
+  Disabled categories make no requests and have no counts in `export.json`.
   The Lists API uses offsets to find every segment. Backup reads each
   definition with filters and pages through its members by record ID.
   The Marketing Events API lists events across apps. Backup uses each

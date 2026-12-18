@@ -60,6 +60,9 @@ export type SourceFormValues = {
   token: SecretValue;
   // HubSpot and MailerLite
   accessToken: SecretValue;
+  // An older HubSpot source can inherit either choice from its last backup.
+  segments: boolean | undefined;
+  marketingEvents: boolean | undefined;
   // Tally Forms
   apiKey: SecretValue;
   // Notion
@@ -142,6 +145,8 @@ export function initialValues(source?: Source): SourceFormValues {
     repositories: github?.repositories.join("\n") ?? "",
     token: initialSecret(github?.tokenHint != null),
     accessToken: initialSecret(tokenConfig?.accessTokenHint != null),
+    segments: source?.kind === "hubspot" ? source.config.segments : false,
+    marketingEvents: source?.kind === "hubspot" ? source.config.marketingEvents : false,
     apiKey: initialSecret(source?.kind === "tally" && source.config.apiKeyHint != null),
     notionToken: initialSecret(notion?.tokenHint != null),
     skipVideos: (skip ?? notion?.skip)?.videos ?? false,
@@ -287,7 +292,14 @@ export function toSourceInput(kind: SourceKind, values: SourceFormValues): Sourc
   }
   if (kind === "hubspot" || kind === "mailerlite") {
     const token = secretPayload(values.accessToken);
-    return { ...base, kind, config: {}, secrets: token ? { accessToken: token } : {} };
+    const secrets = token ? { accessToken: token } : {};
+    if (kind === "mailerlite") return { ...base, kind, config: {}, secrets };
+    return {
+      ...base,
+      kind,
+      config: { segments: values.segments, marketingEvents: values.marketingEvents },
+      secrets,
+    };
   }
   if (kind === "tally") {
     const key = secretPayload(values.apiKey);
@@ -332,9 +344,12 @@ export function sourceToInput(source: Source, changes: { enabled?: boolean } = {
     const { organization, repositories } = source.config;
     return { ...base, kind: "github", config: { organization, repositories } };
   }
-  if (source.kind === "hubspot" || source.kind === "mailerlite")
+  if (source.kind === "hubspot") {
+    const { segments, marketingEvents } = source.config;
+    return { ...base, kind: "hubspot", config: { segments, marketingEvents } };
+  }
+  if (source.kind === "mailerlite" || source.kind === "tally")
     return { ...base, kind: source.kind, config: {} };
-  if (source.kind === "tally") return { ...base, kind: "tally", config: {} };
   if (source.kind === "notion") return { ...base, kind: "notion", config: { skip: source.config.skip } };
   return {
     ...base,

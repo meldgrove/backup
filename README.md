@@ -26,8 +26,8 @@ as Hetzner Object Storage.
   or selected repositories, with every branch, tag and pull request, and
   their wikis, as git bundles, through a read-only token.
 - **HubSpot:** contacts, companies, deals, tickets and activities with
-  their properties, associations, owners and pipelines, plus segments
-  with their members and marketing events with their participants.
+  their properties, associations, owners and pipelines. You can also include
+  segments with their members and marketing events with their participants.
 - **MailerLite** backs up subscribers in every status, including those
   who unsubscribed, with custom fields, groups and segment memberships.
 - **Gmail** (Google Workspace): the mailboxes of selected users, each

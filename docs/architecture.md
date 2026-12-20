@@ -356,13 +356,20 @@ download.
 
 ## Alerts
 
-The worker compares each source's status with the last alert it sent
-(`sources.alert_state`): a new problem (failed, overdue) sends one email
-and one Slack message (`alerts/slack.ts`, `chat.postMessage` with
-`SLACK_BOT_TOKEN` to the saved Slack ID), the way back to OK another. An
-alert counts as sent when one of them delivered it. The heartbeat URL is
-called every 15 minutes while there is no problem and the repository is
-ready.
+Every minute the worker checks public HTTPS endpoints and evaluates
+preparation deadlines. A separate job sends alerts so slow delivery
+cannot delay the checks. PostgreSQL
+keeps consecutive failures, outstanding deadlines, preparation attempts
+and the last Slack and email results for each source and check. These
+survive restarts. The worker retries failed channels and repeats critical
+alerts every 15 minutes. Only channels that received a problem get its
+optional recovery message. The heartbeat runs every 15 minutes while
+all checks pass and the repository is ready.
+
+[Preparation reports](sources.md#report-preparation) use a dedicated
+token stored as a SHA-256 hash. Reports lock the source row and match
+the current run ID. They never create or settle backup runs. The agent
+protocol and snapshot acceptance rules stay independent.
 
 ## Access
 

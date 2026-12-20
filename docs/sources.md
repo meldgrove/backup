@@ -15,6 +15,71 @@ error or the first five warnings. **View run** opens the full list and log.
 A queued, running or cancelled retry leaves the previous result visible.
 A successful backup clears it.
 
+## Monitoring and alerts
+
+Edit any source to enable the checks independently. Both are off by
+default. Pausing the source stops its checks and alerts. The dashboard
+shows service health, preparation and collection separately. A successful
+upload cannot clear a service outage. Backup never restarts a service or
+runs a preparation script.
+
+- **Public health URL** checks an HTTPS endpoint every minute. Use a
+  public DNS name on port 443 without credentials, query, fragment or
+  secrets in the path. Backup expects a 2xx response within five seconds
+  and follows no redirects. After three consecutive failures it alerts.
+  One success clears the outage. For sign-in, use
+  `https://login.example.org/.well-known/openid-configuration`. The JSON
+  issuer must match `https://login.example.org`. This checks discovery
+  without signing in to an account.
+- **Daily preparation deadline** watches a script that produces an
+  archive before collection. Choose a time after the expected finish,
+  e.g. 02:25 for a 02:15 start. The check runs daily in the server's
+  time zone, independently of collection. Report success on the same
+  calendar day before the deadline. The worker alerts on its next
+  minute check after a failure or a missed deadline, even when the script
+  never started. A late success clears the problem. It cannot cover
+  tomorrow's deadline.
+- **Critical alerts** repeat every 15 minutes until recovery. Normal
+  alerts go out once per problem. The source page shows the latest
+  attempt for each channel. Sent means Slack or the mail server accepted
+  the message. Backup retries a failed channel independently while the
+  problem persists. Configure [email or Slack](deployment.md#alerts)
+  and test delivery. The outside heartbeat stops during an incident.
+
+The operator command accepts the following field in a source's JSON.
+Omit it to preserve the settings or set it to `null` to remove them.
+Set either optional check to `null` to disable just that check.
+
+```json
+{
+  "monitoring": {
+    "healthUrl": "https://login.example.org/.well-known/openid-configuration",
+    "preparationBy": "02:25",
+    "severity": "critical"
+  }
+}
+```
+
+### Report preparation
+
+Save the deadline, then choose **Create preparation token** on the
+source, or run `cli tokens create preparation --source <id>`. Store the
+one-time output as a secret. The token can only report preparation for
+this source. Replacing it or clearing the deadline revokes it.
+
+Send JSON to `POST /api/preparation/v1/report` over HTTPS with
+`Authorization: Bearer <preparation token>` and `Content-Type: application/json`.
+
+1. Before interrupting service, send `{"status":"started"}`. Keep the
+   `runId` from the JSON response.
+2. After publishing the archive and checking service recovery, send
+   `{"status":"succeeded","runId":"<runId>"}`. On error send
+   `{"status":"failed","runId":"<runId>"}` from the failure handler.
+   Keep the service's own recovery steps independent of reporting.
+3. A duplicate completion for the current run is safe. A conflicting
+   start or stale completion returns HTTP 409. A paused source rejects
+   reports. After a missed deadline a new start can replace a stalled run.
+
 ## Meldgrove apps
 
 The app's server runs the

@@ -102,10 +102,10 @@ export function useDeleteSource() {
 }
 
 /** A new agent token for an app source; the old one stops working. */
-export function useNewToken() {
+export function useNewToken(kind: "token" | "preparation-token" = "token") {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => api.post<AgentToken>(`/sources/${id}/token`),
+    mutationFn: (id: string) => api.post<AgentToken>(`/sources/${id}/${kind}`),
     onSuccess: (_token, id) => void client.invalidateQueries({ queryKey: sourceKeys.detail(id) }),
   });
 }

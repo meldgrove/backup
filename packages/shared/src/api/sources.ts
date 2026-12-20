@@ -1,3 +1,4 @@
+import { monitoringSchema, availabilitySchema, preparationSchema, deliveriesSchema } from "./monitoring";
 import { z } from "zod";
 import { idSchema, secretInput } from "./common";
 import { runSchema } from "./runs";
@@ -442,6 +443,11 @@ export const snapshotSummarySchema = z.object({
 export type SnapshotSummary = z.infer<typeof snapshotSummarySchema>;
 
 const sourceBase = {
+  monitoring: monitoringSchema.optional(),
+  availability: availabilitySchema.optional(),
+  preparation: preparationSchema.optional(),
+  deliveries: deliveriesSchema.optional(),
+  hasPreparationToken: z.boolean().optional(),
   id: idSchema,
   name: z.string(),
   enabled: z.boolean(),
@@ -497,6 +503,8 @@ export const sourceListSchema = z.object({ items: z.array(sourceReadSchema) });
 export type SourceList = z.infer<typeof sourceListSchema>;
 
 const inputBase = {
+  /** Omit to keep existing choices, null to reset. */
+  monitoring: monitoringSchema.nullish(),
   name,
   enabled: z.boolean().default(true),
   schedule: scheduleSchema,

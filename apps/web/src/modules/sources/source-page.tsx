@@ -1,3 +1,4 @@
+import { MonitoringCard } from "./monitoring";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -568,6 +569,7 @@ function SourceView({ source }: { source: SourceRead }) {
       {testResult ? <TestResult result={testResult} onDismiss={() => setTestResult(null)} /> : null}
       {source.lastFinishedRun ? <LastRunProblems run={source.lastFinishedRun} /> : null}
       <OverviewCard source={source} />
+      <MonitoringCard key={source.id} source={source} />
       {source.config && source.kind === "app" ? (
         <AgentCard source={source} onNewToken={() => setConfirmToken(true)} />
       ) : null}

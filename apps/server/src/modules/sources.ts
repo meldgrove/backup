@@ -1,3 +1,4 @@
+import { rotatePreparationToken } from "../alerts/preparation";
 import { Readable } from "node:stream";
 import { Hono } from "hono";
 import {
@@ -89,6 +90,11 @@ router.post("/sources/:id/run", async (c) => {
 router.post("/sources/:id/test", async (c) => {
   requireSuperadmin(c);
   return c.json(await testSource(getDb(), idParam(c)));
+});
+
+router.post("/sources/:id/preparation-token", async (c) => {
+  const actor = requireSuperadmin(c);
+  return c.json({ token: await rotatePreparationToken(getDb(), idParam(c), actor) });
 });
 
 router.post("/sources/:id/token", async (c) => {

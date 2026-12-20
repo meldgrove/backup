@@ -1,6 +1,7 @@
+import type { Check, SourceAlert } from "@backup/shared/api/monitoring";
 import * as Sentry from "@sentry/node";
 import nodemailer from "nodemailer";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import {
   DEFAULT_NOTIFICATIONS,
   type Notifications,
@@ -19,18 +20,12 @@ import { audit } from "../core/audit";
 import { isOperator, type Actor } from "../auth/principal";
 import { latestRun } from "../runs/service";
 import { sourceProblem } from "../sources/schedule";
-import { listSourceRows, sourceViews } from "../sources/service";
+import { listSourceRows, sourceViews, type SourceRow } from "../sources/service";
 import { readTarget } from "../target/target";
 import { postSlackMessage, slackEscape } from "./slack";
 import { smtpReply } from "./smtp-reply";
 
-/*
- * Alerts: an email and a Slack message when a source's backup fails or is
- * overdue (once per problem) and, when wanted, when it is back to normal; the
- * same for the upkeep. The heartbeat URL is called every 15 minutes while all
- * is well.
- */
-
+/** Each enabled source has independent availability, preparation and backup alerts. */
 export const NOTIFICATIONS_KEY = "notifications";
 const HEARTBEAT_STATE_KEY = "heartbeat";
 const SYSTEM_ALERT_KEY = "system_alert";
@@ -289,25 +284,64 @@ export async function checkAlerts(db: Db, now = new Date()) {
       lastFinished: view.lastFinishedRun,
       now,
     });
-    if (problem) healthy = false;
-    if (problem && row.alertState !== problem) {
+    if (!row.enabled) continue;
+    const unavailable = Boolean(row.availability?.pending) || (row.availability?.failures ?? 0) >= 3;
+    const preparation = row.preparation?.problem ?? row.preparation?.pending ?? null;
+    if (problem || unavailable || preparation) healthy = false;
+    const alert = sourceNotifier(db, row, settings, now);
+    await alert(
+      "availability",
+      unavailable ? "unavailable" : null,
+      unavailable
+        ? {
+            subject: "Service unavailable",
+            text: `Three or more consecutive checks failed. ${row.availability?.message ?? ""}`,
+          }
+        : { subject: "Service back online", text: "The public endpoint responds again." },
+    );
+    if (row.availability?.pending) {
+      await db
+        .update(sources)
+        .set({ availability: sql`${sources.availability} - 'pending'` })
+        .where(
+          and(eq(sources.id, row.id), sql`${sources.availability}->>'pending' = ${row.availability.pending}`),
+        );
+    }
+    await alert(
+      "preparation",
+      preparation,
+      preparation
+        ? {
+            subject: `Preparation ${problemText[preparation]}`,
+            text:
+              preparation === "failed"
+                ? "The preparation script reported a failure."
+                : "No successful preparation was reported by the daily deadline.",
+          }
+        : { subject: "Preparation back to normal", text: "The preparation script reported success." },
+    );
+    if (row.preparation?.pending) {
+      // Only acknowledge the report we saw. The active problem persists until success.
+      await db
+        .update(sources)
+        .set({ preparation: { ...row.preparation, pending: null } })
+        .where(and(eq(sources.id, row.id), eq(sources.preparation, row.preparation)));
+    }
+    if (problem || ["ok", "warning"].includes(view.status)) {
       const detail =
         problem === "failed"
           ? (view.lastFinishedRun?.error ?? "See the run in the app.")
           : `The last successful backup: ${view.lastSuccessAt ?? "never"}.`;
-      await notify(db, row.id, problem, {
-        subject: `Backup ${problemText[problem]}: ${view.name}`,
-        text: `The backup of ${view.name} ${problemText[problem]}.\n\n${detail}\n\nSource: ${config().APP_URL}/sources/${view.id}`,
-      });
-    } else if (!problem && row.alertState && ["ok", "warning"].includes(view.status)) {
-      if (settings.notifyRecovery) {
-        await notify(db, row.id, null, {
-          subject: `Backup back to normal: ${view.name}`,
-          text: `The backup of ${view.name} works again.\n\nSource: ${config().APP_URL}/sources/${view.id}`,
-        });
-      } else {
-        await db.update(sources).set({ alertState: null }).where(eq(sources.id, row.id));
-      }
+      await alert(
+        "backup",
+        problem,
+        problem
+          ? {
+              subject: `Backup ${problemText[problem]}`,
+              text: `The backup of ${view.name} ${problemText[problem]}.\n\n${detail}`,
+            }
+          : { subject: "Backup back to normal", text: `The backup of ${view.name} works again.` },
+      );
     }
   }
 
@@ -361,13 +395,65 @@ async function sendSafely(db: Db, mail: Mail): Promise<boolean> {
   return email || slack;
 }
 
-/** Sends a source's alert and records it as sent; nothing is recorded when sending failed. */
-async function notify(db: Db, sourceId: string, state: "failed" | "overdue" | null, mail: Mail) {
-  if (!(await sendSafely(db, mail))) return;
-  await db
-    .update(sources)
-    .set({ alertState: state, alertedAt: sql`now()` })
-    .where(eq(sources.id, sourceId));
+const REMINDER_MS = 15 * 60_000;
+
+/** Each problem has its own recovery. Retry failed channels without repeating successful ones. */
+function sourceNotifier(db: Db, row: SourceRow, settings: StoredNotifications, now: Date) {
+  const critical = row.monitoring?.severity === "critical";
+  const at = now.toISOString();
+  const channels = {
+    email: settings.email.enabled,
+    slack: Boolean(settings.slackId && config().SLACK_BOT_TOKEN),
+  };
+  return async (check: Check, problem: SourceAlert["problem"], message: Mail) => {
+    const previous = row.deliveries?.[check];
+    const legacy = check === "backup" && !previous ? row.alertState : null;
+    if (!problem && !previous && !legacy) return;
+    if (legacy && legacy === problem && !critical) return;
+    const same = previous?.problem === problem;
+    const mail = {
+      subject: `${critical ? "[Critical] " : ""}${message.subject}: ${row.name}`,
+      text: `${message.text}\n\nSource: ${config().APP_URL}/sources/${row.id}`,
+    };
+    async function deliver(channel: "email" | "slack"): Promise<SourceAlert["email"]> {
+      const last = previous?.[channel];
+      const off = { status: "off" as const, at, sent: false };
+      if (!problem && same && last && last.status !== "failed") return last;
+      if (!problem && (!settings.notifyRecovery || (!same && !last?.sent && !legacy))) return off;
+      if (same && last?.status === "sent") {
+        const reminder = critical && problem && now.getTime() - Date.parse(last.at) >= REMINDER_MS;
+        if (!reminder) return last;
+      }
+      if (!channels[channel])
+        return same && last?.status === "off" ? last : { ...off, sent: Boolean(same && last?.sent) };
+      try {
+        const sent = await (channel === "email" ? sendMail : sendSlack)(db, mail);
+        return sent ? { status: "sent", at, sent: true } : off;
+      } catch {
+        logger.warn({ sourceId: row.id, channel, check }, "source alert not sent");
+        return { status: "failed", at, sent: Boolean(same && last?.sent) };
+      }
+    }
+    const [email, slack] = await Promise.all([deliver("email"), deliver("slack")]);
+    if (same && email === previous.email && slack === previous.slack) return;
+    const alert = { problem, email, slack };
+    const sent = email.sent || slack.sent;
+    await db
+      .update(sources)
+      .set({
+        deliveries: sql`coalesce(${sources.deliveries}, '{}'::jsonb) || ${JSON.stringify({ [check]: alert })}::jsonb`,
+        ...(check === "backup"
+          ? { alertState: sent ? problem : null, ...(sent ? { alertedAt: now } : {}) }
+          : {}),
+      })
+      .where(
+        and(
+          eq(sources.id, row.id),
+          eq(sources.enabled, true),
+          sql`${sources.monitoring} is not distinct from ${row.monitoring ? JSON.stringify(row.monitoring) : null}::jsonb`,
+        ),
+      );
+  };
 }
 
 export async function testHeartbeat(db: DbOrTx): Promise<TestResult> {

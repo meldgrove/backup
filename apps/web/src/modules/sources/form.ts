@@ -22,6 +22,9 @@ export type SizeUnit = keyof typeof SIZE_UNITS;
 
 export type SourceFormValues = {
   name: string;
+  healthUrl: string;
+  preparationBy: string;
+  critical: boolean;
   enabled: boolean;
   scheduleType: Schedule["type"];
   every: HourlyStep;
@@ -113,6 +116,9 @@ export function initialValues(source?: Source): SourceFormValues {
   const limit = sizeFields(skip?.largerThan ?? null);
   return {
     name: source?.name ?? "",
+    healthUrl: source?.monitoring?.healthUrl ?? "",
+    preparationBy: source?.monitoring?.preparationBy ?? "",
+    critical: source?.monitoring?.severity === "critical",
     enabled: source?.enabled ?? true,
     scheduleType: schedule.type,
     every: schedule.type === "hourly" ? schedule.every : 6,
@@ -223,6 +229,15 @@ export function scheduleOf(values: SourceFormValues): Schedule {
 export function toSourceInput(kind: SourceKind, values: SourceFormValues): SourceInput {
   const base = {
     name: values.name,
+    ...(values.healthUrl.trim() || values.preparationBy || values.critical
+      ? {
+          monitoring: {
+            healthUrl: values.healthUrl.trim() || null,
+            preparationBy: values.preparationBy || null,
+            severity: values.critical ? ("critical" as const) : ("normal" as const),
+          },
+        }
+      : {}),
     enabled: values.enabled,
     schedule: scheduleOf(values),
     retention: {

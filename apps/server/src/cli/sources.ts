@@ -1,3 +1,4 @@
+import { rotatePreparationToken } from "../alerts/preparation";
 import type { Schedule } from "@backup/shared/api/schedule";
 import {
   SOURCE_KIND_LABELS,
@@ -145,7 +146,7 @@ export async function sourcesCommand(args: string[], io: CliIo): Promise<number>
   return 0;
 }
 
-export const TOKEN_KINDS = ["agent"] as const;
+export const TOKEN_KINDS = ["agent", "preparation"] as const;
 
 /**
  * `cli tokens create agent --source <id>`: a new agent token for an app
@@ -154,7 +155,7 @@ export const TOKEN_KINDS = ["agent"] as const;
  */
 export async function tokensCommand(args: string[], io: CliIo): Promise<number> {
   const [command, kind, ...rest] = args;
-  const usage = "cli tokens create agent --source <id>";
+  const usage = "cli tokens create agent|preparation --source <id>";
   if (command !== "create") throw new UsageError(command ? "Unknown command." : "Name a command.", usage);
   if (kind === undefined || kind.startsWith("-"))
     throw new UsageError(`Name a kind: ${TOKEN_KINDS.join(", ")}.`, usage);
@@ -165,6 +166,16 @@ export async function tokensCommand(args: string[], io: CliIo): Promise<number> 
   if (values.source === undefined) throw new UsageError("Name the app source with --source <id>.", usage);
   const id = entryId(values.source, usage);
   const db = getDb();
+  if (kind === "preparation") {
+    const token = await rotatePreparationToken(
+      db,
+      id,
+      operator(`cli tokens create preparation --source ${id}`),
+    );
+    io.out(token + "\n");
+    io.err("Issued a preparation token. The previous preparation token is now invalid.\n");
+    return 0;
+  }
   const token = await rotateAgentToken(db, id, operator(`cli tokens create agent --source ${id}`));
   const source = await getSourceRow(db, id);
   io.out(`${token}\n`);

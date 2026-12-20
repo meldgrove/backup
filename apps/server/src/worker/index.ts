@@ -6,6 +6,8 @@ import { monitored } from "../error-reporting";
 import { pruneAuditLog } from "../core/audit";
 import { pruneRunHistory } from "../runs/service";
 import { checkAlerts } from "../alerts/notify";
+import { checkAvailability } from "../alerts/availability";
+import { checkDeadlines } from "../alerts/preparation";
 import { executeNext, failInterruptedRuns } from "./execute";
 import { expireAgentRuns, planRuns } from "./scheduler";
 
@@ -19,7 +21,13 @@ export type Scheduled = { name: string; stop: Stop; hung: () => boolean };
  * logged, never thrown. A run longer than `maxRunMinutes` counts as hung.
  */
 export function every(
-  schedule: { name: string; minutes: number; firstDelayMs: number; maxRunMinutes: number },
+  schedule: {
+    name: string;
+    minutes: number;
+    firstDelayMs: number;
+    maxRunMinutes: number;
+    fixedRate?: boolean;
+  },
   job: () => Promise<unknown>,
 ): Scheduled {
   const { name } = schedule;
@@ -28,13 +36,15 @@ export function every(
   let startedAt: number | undefined;
   let stopped = false;
   const run = () => {
-    startedAt = Date.now();
+    const start = Date.now();
+    startedAt = start;
     running = job()
       .catch((error: unknown) => logger.error({ err: error, task: name }, "scheduled job failed"))
       .finally(() => {
         running = undefined;
         startedAt = undefined;
-        if (!stopped) timer = setTimeout(run, schedule.minutes * 60_000);
+        const elapsed = schedule.fixedRate ? Date.now() - start : 0;
+        if (!stopped) timer = setTimeout(run, Math.max(0, schedule.minutes * 60_000 - elapsed));
       });
   };
   timer = setTimeout(run, schedule.firstDelayMs);
@@ -91,7 +101,15 @@ export async function startWorker(): Promise<Stop> {
         // The next queued run, if any.
       }
     }),
-    every({ name: "alerts", minutes: 1, firstDelayMs: 30_000, maxRunMinutes: 10 }, () =>
+    // A slow email or Slack request must not postpone the next sample or deadline.
+    every(
+      { name: "monitoring", minutes: 1, firstDelayMs: 2_000, maxRunMinutes: 2, fixedRate: true },
+      async () => {
+        const now = new Date();
+        await Promise.all([checkAvailability(db, now), checkDeadlines(db, now)]);
+      },
+    ),
+    every({ name: "alerts", minutes: 1, firstDelayMs: 10_000, maxRunMinutes: 10 }, () =>
       monitored("backup-alerts", { minutes: 1 }, () => checkAlerts(db)),
     ),
     every({ name: "housekeeping", minutes: 60, firstDelayMs: 60_000, maxRunMinutes: 30 }, async () => {

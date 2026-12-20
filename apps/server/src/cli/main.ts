@@ -45,6 +45,7 @@ Target:
 
 Sources and tokens:
   cli sources run <id>                             back up a source now
+  cli tokens create preparation --source <id>      a new token for preparation reports (alone on stdout)
   cli tokens create agent --source <id>            a new agent token for an app source (alone on stdout)
 
   cli help                                         this text

@@ -68,10 +68,11 @@ router.get("/dashboard", async (c) => {
     });
   }
   const slack = notifications.slackAvailable && notifications.slackId !== "";
-  if (!notifications.email.enabled && !slack && !notifications.heartbeatUrlHint) {
+  const email = notifications.email;
+  if (!(email.enabled && email.host && email.from && email.recipients.length) && !slack) {
     attention.push({
-      level: "warning",
-      message: "Nobody hears about failed backups: set up email or Slack alerts, or a heartbeat.",
+      level: "error",
+      message: "No direct alerts. Set up email or Slack to hear about failures.",
       link: "/settings/notifications",
     });
   }

@@ -1,3 +1,4 @@
+import type { Monitoring, Availability, Preparation, Deliveries } from "@backup/shared/api/monitoring";
 import { sql } from "drizzle-orm";
 import { boolean, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import type { RetentionInput, Schedule } from "@backup/shared/api/schedule";
@@ -46,6 +47,13 @@ export const sources = pgTable(
     lastSnapshot: jsonb("last_snapshot").$type<StoredSnapshot>(),
     /** The problem the admins were last told about (failed, overdue), or null. */
     alertState: text("alert_state"),
+    monitoring: jsonb("monitoring").$type<Monitoring>(),
+    availability: jsonb("availability").$type<Availability>(),
+    preparation: jsonb("preparation").$type<
+      Preparation & { runId: string | null; pending: "failed" | "overdue" | null }
+    >(),
+    preparationTokenHash: text("preparation_token_hash").unique(),
+    deliveries: jsonb("deliveries").$type<Deliveries>(),
     alertedAt: timestamp("alerted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

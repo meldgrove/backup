@@ -38,6 +38,25 @@ describe("dashboard", () => {
     );
   });
 
+  it("keeps service, preparation and collection separate", async () => {
+    const at = "2026-11-20T01:15:00Z";
+    stubFetch({
+      body: dashboard({
+        sources: [
+          appSource({
+            name: "Archive",
+            status: "ok",
+            availability: { failures: 3, at, message: "HTTP 503" },
+            preparation: { status: "failed", at, deadline: "2026-11-20T01:25:00Z", problem: "failed" },
+          }),
+        ],
+      }),
+    });
+    renderPage(<DashboardPage />);
+    await screen.findByRole("link", { name: "Archive" });
+    expect(rowOf("Archive")).toHaveTextContent("CollectionOKServiceUnavailablePreparationFailed");
+  });
+
   it("labels each source's state", async () => {
     stubFetch({
       body: dashboard({

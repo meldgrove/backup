@@ -1,3 +1,4 @@
+import { checkAvailability } from "../alerts/availability";
 import { writeFile } from "node:fs/promises";
 import { config } from "../config";
 import { getDb } from "../db/client";
@@ -91,8 +92,12 @@ export async function startWorker(): Promise<Stop> {
         // The next queued run, if any.
       }
     }),
-    every({ name: "alerts", minutes: 1, firstDelayMs: 30_000, maxRunMinutes: 10 }, () =>
-      monitored("backup-alerts", { minutes: 1 }, () => checkAlerts(db)),
+    every({ name: "alerts", minutes: 1, firstDelayMs: 5_000, maxRunMinutes: 10 }, () =>
+      monitored("backup-alerts", { minutes: 1 }, async () => {
+        // Evaluate each sample before the next one can clear a third consecutive failure.
+        await checkAvailability(db);
+        await checkAlerts(db);
+      }),
     ),
     every({ name: "housekeeping", minutes: 60, firstDelayMs: 60_000, maxRunMinutes: 30 }, async () => {
       await pruneRunHistory(db);

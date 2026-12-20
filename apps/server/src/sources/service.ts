@@ -1,3 +1,5 @@
+import { waiting } from "../alerts/preparation";
+import { preparationSchema } from "@backup/shared/api/monitoring";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { AGENT_TOKEN_PREFIX } from "@backup/shared/api/agent";
 import { hubspotConfigSchema } from "@backup/shared/api/sources";
@@ -29,7 +31,14 @@ export type SourceRow = typeof sources.$inferSelect;
 
 /** Lists, details and the dashboard must all apply the same disclosure rule. */
 export function visibleSource(source: Source, superadmin: boolean): SourceRead {
-  return superadmin ? source : { ...source, config: null, agent: null };
+  if (superadmin) return source;
+  const { monitoring, hasPreparationToken: _token, ...visible } = source;
+  return {
+    ...visible,
+    ...(monitoring ? { monitoring: { ...monitoring, healthUrl: null, preparationBy: null } } : {}),
+    config: null,
+    agent: null,
+  };
 }
 
 /** A service account key as Google issues it (JSON). */
@@ -146,6 +155,11 @@ export async function sourceViews(db: DbOrTx, rows: SourceRow[], now = new Date(
       enabled: row.enabled,
       schedule: row.schedule,
       retention: retentionOf(row.retention),
+      monitoring: row.monitoring ?? undefined,
+      availability: row.availability ?? undefined,
+      preparation: row.preparation ? preparationSchema.parse(row.preparation) : undefined,
+      hasPreparationToken: row.monitoring?.preparationBy ? Boolean(row.preparationTokenHash) : undefined,
+      deliveries: row.deliveries ?? undefined,
       status: sourceStatus({
         enabled: row.enabled,
         schedule: row.schedule,
@@ -355,6 +369,9 @@ export async function createSource(db: DbOrTx, input: ParsedSourceInput, actor: 
       schedule: input.schedule,
       retention: input.retention,
       config: configOf(input),
+      monitoring: input.monitoring,
+      preparation:
+        input.enabled && input.monitoring?.preparationBy ? waiting(input.monitoring.preparationBy) : null,
       secrets: secretsOf(input, {}),
       agentTokenHash: token?.hash ?? null,
       agentTokenHint: token?.hint ?? null,
@@ -373,6 +390,9 @@ export async function createSource(db: DbOrTx, input: ParsedSourceInput, actor: 
 export async function updateSource(db: DbOrTx, id: string, input: ParsedSourceInput, actor: Actor) {
   const current = await getSourceRow(db, id);
   if (current.kind !== input.kind) throw validationError({ kind: "The kind of a source cannot change" });
+  const monitoring = input.monitoring === undefined ? current.monitoring : input.monitoring;
+  const changeHealth = monitoring?.healthUrl !== current.monitoring?.healthUrl;
+  const changePreparation = monitoring?.preparationBy !== current.monitoring?.preparationBy;
   const scheduleChanged = JSON.stringify(current.schedule) !== JSON.stringify(input.schedule);
   await db
     .update(sources)
@@ -391,8 +411,22 @@ export async function updateSource(db: DbOrTx, id: string, input: ParsedSourceIn
       ...(scheduleChanged || (!current.enabled && input.enabled)
         ? { nextRunAt: nextRunAfter(input.schedule, new Date(), config().TZ) }
         : {}),
-      // A changed setup starts a new history of problems.
-      ...(input.enabled ? {} : { alertState: null }),
+      monitoring,
+      ...(!monitoring?.preparationBy ? { preparationTokenHash: null } : {}),
+      ...(!input.enabled || changeHealth ? { availability: null } : {}),
+      ...(!input.enabled || !current.enabled || changePreparation
+        ? {
+            preparation:
+              input.enabled && monitoring?.preparationBy ? waiting(monitoring.preparationBy) : null,
+          }
+        : {}),
+      ...(!input.enabled
+        ? { alertState: null, deliveries: null }
+        : changeHealth || changePreparation
+          ? {
+              deliveries: sql`${sources.deliveries} - ${changeHealth ? "availability" : ""}::text - ${changePreparation ? "preparation" : ""}::text`,
+            }
+          : {}),
       updatedAt: sql`now()`,
     })
     .where(eq(sources.id, id));

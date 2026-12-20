@@ -1,3 +1,6 @@
+import { preparationEventSchema } from "@backup/shared/api/monitoring";
+import { reportPreparation } from "../alerts/preparation";
+import { getDb } from "../db/client";
 import { switcherHooks } from "../modules/switcher/routes";
 import { Hono, type Context } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -5,8 +8,8 @@ import { secureHeaders } from "hono/secure-headers";
 import { bodyLimit } from "hono/body-limit";
 import { ZodError } from "zod";
 import type { AppEnv } from "./env";
-import { AppError, CONCURRENT_CHANGE_CODES, databaseErrorCode, zodFieldErrors } from "./errors";
-import { authenticate, requestId, requestLog, sameOrigin } from "./middleware";
+import { AppError, unauthorized, CONCURRENT_CHANGE_CODES, databaseErrorCode, zodFieldErrors } from "./errors";
+import { authenticate, jsonBody, requestId, requestLog, sameOrigin } from "./middleware";
 import { compression } from "./compression";
 import { webApp } from "./static";
 import { auth } from "../auth/auth";
@@ -143,6 +146,13 @@ export function createApp() {
 
   // The agents of app sources: their own token, no session, no CSRF check.
   app.route("/api/agent/v1", agentRoutes());
+
+  app.post("/api/preparation/v1/report", bodyLimit({ maxSize: 1024 }), async (c) => {
+    const token = /^Bearer (mgp_[a-zA-Z0-9_-]{43})$/.exec(c.req.header("authorization") ?? "")?.[1];
+    if (!token) throw unauthorized("Send the preparation token");
+    c.header("cache-control", "no-store");
+    return c.json(await reportPreparation(getDb(), token, await jsonBody(c, preparationEventSchema)));
+  });
 
   app.route("/api/v1/hooks/switcher", switcherHooks);
   const api = new Hono<AppEnv>();

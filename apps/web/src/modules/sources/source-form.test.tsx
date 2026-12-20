@@ -42,6 +42,32 @@ describe("source form", () => {
     );
   });
 
+  it("edits optional monitoring and can clear all three settings", async () => {
+    const source = appSource({
+      monitoring: {
+        healthUrl: "https://login.example.org/health",
+        preparationBy: "02:25",
+        severity: "critical",
+      },
+    });
+    const fetch = stubApi({
+      "GET /target": { body: target() },
+      [`GET /sources/${source.id}`]: { body: source },
+      [`PUT /sources/${source.id}`]: { body: appSource() },
+    });
+    const user = userEvent.setup();
+    renderPage(<EditSourcePage id={source.id} />);
+    const endpoint = await screen.findByLabelText("Public health URL");
+    expect(endpoint).toHaveValue(source.monitoring!.healthUrl);
+    await user.clear(endpoint);
+    fireEvent.change(screen.getByLabelText("Daily preparation deadline"), { target: { value: "" } });
+    await user.click(screen.getByRole("switch", { name: "Critical alerts" }));
+    await user.click(screen.getByRole("button", { name: /^Save/ }));
+    await waitFor(() =>
+      expect(requests(fetch, `PUT /sources/${source.id}`)[0]?.body).toMatchObject({ monitoring: null }),
+    );
+  });
+
   it("sets the schedule and retention, then shows the agent token once", async () => {
     const fetch = stubApi({
       "GET /target": { body: target() },

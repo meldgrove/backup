@@ -4,9 +4,9 @@ export const messages = defineMessages({
   en: {
     title: "Notifications",
     description:
-      "Alerts by email and in Slack when a backup fails or is overdue, and a heartbeat for an outside monitor.",
+      "Email and Slack alerts for backups, preparation and service availability, plus a heartbeat for an outside monitor.",
     emailTitle: "Email",
-    emailDescription: "Emails the recipients when a backup fails or is overdue, over your SMTP server.",
+    emailDescription: "Send alerts to the recipients through the SMTP server.",
     emailEnabled: "Send alert emails",
     host: "SMTP server",
     port: "Port",
@@ -34,7 +34,7 @@ export const messages = defineMessages({
     testSlack: "Send test message",
     heartbeatTitle: "Heartbeat",
     heartbeatDescription:
-      "The worker calls this URL every 15 minutes while all backups are fine. Point a monitor such as healthchecks.io or Uptime Kuma at it, so it alerts you when the calls stop: when a backup fails, is overdue, or this app is down.",
+      "The worker calls this URL every 15 minutes while backups and monitored services are healthy. An outside monitor such as healthchecks.io or Uptime Kuma can alert when calls stop, including when Backup goes down.",
     heartbeatUrl: "Heartbeat URL",
     heartbeatUrlHint: "Empty: no heartbeat.",
     testHeartbeat: "Test heartbeat",

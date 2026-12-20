@@ -58,7 +58,7 @@ export const HUBSPOT_SCOPES = [
 
 /** Paths of the fields this form shows; other messages go above the buttons. */
 const SHOWN =
-  /^(name|enabled|schedule(\..+)?|retention(\..+)?|config\.(.+)|secrets\.(serviceAccountKey|clientSecret|secretAccessKey|token|accessToken))$/;
+  /^(name|enabled|monitoring\..+|schedule(\..+)?|retention(\..+)?|config\.(.+)|secrets\.(serviceAccountKey|clientSecret|secretAccessKey|token|accessToken))$/;
 
 const RETENTION_LABELS = {
   last: "keepLast",
@@ -987,6 +987,7 @@ export function SourceForm({ kind, source }: { kind: SourceKind; source?: Source
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const input = toSourceInput(kind, values);
+    if (source?.monitoring && !input.monitoring) input.monitoring = null;
     const invalid = validate(sourceInputSchema, input);
     setChecked(invalid ?? {});
     if (invalid) return;
@@ -1043,6 +1044,44 @@ export function SourceForm({ kind, source }: { kind: SourceKind; source?: Source
           </CardContent>
         </Card>
         <ScheduleCard {...part} timezone={timezone} />
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              <h2>{t("monitoring")}</h2>
+            </CardTitle>
+            <CardDescription>{t("monitoringHint")}</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-5">
+            <TextField
+              id="health-url"
+              type="url"
+              label={t("healthUrl")}
+              hint={t("healthHint")}
+              placeholder="https://app.example.org/health"
+              autoComplete="off"
+              value={values.healthUrl}
+              onChange={(v) => change("healthUrl", v)}
+              error={errors["monitoring.healthUrl"]}
+            />
+            <TextField
+              id="preparation-by"
+              type="time"
+              label={t("preparationBy")}
+              hint={t("preparationHint", { zone: timezone ?? t("serverTime") })}
+              className="max-w-44"
+              value={values.preparationBy}
+              onChange={(v) => change("preparationBy", v)}
+              error={errors["monitoring.preparationBy"]}
+            />
+            <SwitchField
+              id="critical"
+              label={t("critical")}
+              hint={t("criticalHint")}
+              checked={values.critical}
+              onChange={(checked) => change("critical", checked)}
+            />
+          </CardContent>
+        </Card>
         <RetentionCard {...part} />
         {kind === "google_drive" ? <DriveCard {...part} source={source} /> : null}
         {kind === "personio" ? <PersonioCard {...part} source={source} /> : null}

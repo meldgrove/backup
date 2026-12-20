@@ -277,15 +277,14 @@ run the commands as root (`sudo -i`).
 
 Under **Settings → Notifications**:
 
-- **Email** over SMTP to the recipients: once when a source's backup fails
-  or is overdue (no success for one and a half intervals), once when it works
-  again, and when the daily upkeep fails. **Send test email** checks the
-  settings.
-- **Slack:** the same alerts as a message in a channel, or to one member.
-  Superadmins enter only the **Slack ID**; the server's Slack app posts it
-  ([below](#slack)). **Send test message** checks it. An alert counts as
-  sent when email or Slack delivered it; when neither did, the worker tries
-  again a minute later.
+- **Email** sends source and upkeep alerts over SMTP. Use **Send test
+  email** to verify the recipients.
+- **Slack** sends the same alerts to a channel or member. Superadmins
+  enter the **Slack ID**. The [server's Slack app](#slack) posts the
+  messages. Verify delivery with **Send test message**.
+- Under [Monitoring and alerts](sources.md#monitoring-and-alerts), each
+  source can check service availability and preparation, and repeat
+  critical alerts. The worker retries each failed channel separately.
 - **Heartbeat URL:** while every source is fine and the repository is
   ready, the worker calls this URL every 15 minutes. Create a check at a
   monitor (healthchecks.io, Uptime Kuma, Better Stack, …) with a period of

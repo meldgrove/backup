@@ -1,3 +1,4 @@
+import { checkAvailability } from "./availability";
 import { createServer } from "node:http";
 import { createServer as createTcpServer, type AddressInfo } from "node:net";
 import { eq } from "drizzle-orm";
@@ -61,6 +62,82 @@ describe("alerts", () => {
     vi.restoreAllMocks();
     delete process.env.SLACK_BOT_TOKEN;
     resetConfigForTests();
+  });
+
+  it("detects an outage before collection, retries Slack alone and repeats critical alerts until recovery", async () => {
+    process.env.SLACK_BOT_TOKEN = SLACK_TOKEN;
+    resetConfigForTests();
+    let ok = false;
+    const posted = fakeSlack(() => ({ ok }));
+    const { id: userId } = await createUser({ isSuperadmin: true });
+    await request("PUT", "/api/v1/notifications", {
+      userId,
+      body: { email, slackId: "C0123456789", notifyRecovery: true },
+    });
+    const input = {
+      kind: "app",
+      name: "Sign-in",
+      schedule: { type: "daily", time: "03:35" },
+      retention: DEFAULT_RETENTION,
+      monitoring: {
+        healthUrl: "https://login.example.org/.well-known/openid-configuration",
+        preparationBy: null,
+        severity: "critical",
+      },
+    };
+    const saved = await request("POST", "/api/v1/sources", { userId, body: input });
+    const id = saved.body.source.id as string;
+    const db = getDb();
+    const start = Date.now();
+    const check = vi.fn(async (): Promise<string | null> => "Unreachable or timed out");
+    const tick = async (minute: number) => {
+      const now = new Date(start + minute * 60000);
+      await checkAvailability(db, now, check);
+      await checkAlerts(db, now);
+    };
+    await tick(0);
+    await tick(1);
+    check.mockResolvedValueOnce(null);
+    await tick(2);
+    await tick(3);
+    await tick(4);
+    expect(posted).toHaveLength(0);
+    await tick(5);
+    expect(posted).toHaveLength(1);
+    expect(posted[0]!.text).toContain("[Critical] Service unavailable: Sign-in");
+    expect(await mails()).toHaveLength(1);
+    const dashboard = await request("GET", "/api/v1/dashboard", { userId });
+    expect(dashboard.body.sources[0]).toMatchObject({
+      status: "never",
+      availability: { failures: 3 },
+      deliveries: { availability: { email: { status: "sent" }, slack: { status: "failed" } } },
+    });
+    ok = true;
+    await tick(6);
+    await tick(19);
+    expect(posted).toHaveLength(2);
+    expect(await mails()).toHaveLength(1);
+    await tick(20);
+    expect(await mails()).toHaveLength(2);
+    await tick(21);
+    expect(posted).toHaveLength(3);
+    check.mockResolvedValue(null);
+    await tick(22);
+    await tick(40);
+    expect(posted).toHaveLength(4);
+    expect(posted[3]!.text).toContain("Service back online");
+    expect(await mails()).toHaveLength(3);
+    expect(await db.select().from(runs)).toHaveLength(0);
+    const edit = await request("PUT", `/api/v1/sources/${id}`, {
+      userId,
+      body: { ...input, monitoring: null },
+    });
+    expect(edit.status).toBe(200);
+    expect(edit.body.availability).toBeUndefined();
+    expect(edit.body.deliveries).toEqual({});
+    check.mockClear();
+    await tick(41);
+    expect(check).not.toHaveBeenCalled();
   });
 
   it("posts alerts to the saved Slack ID, also when the email fails", async () => {

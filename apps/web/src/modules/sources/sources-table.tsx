@@ -1,3 +1,4 @@
+import { CheckBadges } from "./monitoring";
 import { Link } from "@tanstack/react-router";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@meldgrove/ui/table";
 import { SOURCE_KIND_LABELS, type SourceRead } from "@backup/shared/api/sources";
@@ -43,7 +44,15 @@ export function SourcesTable({ sources, showSchedule }: { sources: SourceRead[];
             </TableCell>
             <TableCell>{SOURCE_KIND_LABELS[source.kind]}</TableCell>
             <TableCell>
-              <SourceStatusBadge status={source.status} kind={source.kind} />
+              <div className="grid justify-items-start gap-1">
+                <div className="flex items-center gap-2">
+                  {source.preparation ? (
+                    <span className="text-muted-foreground text-xs">{t("backup")}</span>
+                  ) : null}
+                  <SourceStatusBadge status={source.status} kind={source.kind} />
+                </div>
+                <CheckBadges source={source} />
+              </div>
             </TableCell>
             {showSchedule ? <TableCell>{scheduleText(source.schedule)}</TableCell> : null}
             <TableCell>

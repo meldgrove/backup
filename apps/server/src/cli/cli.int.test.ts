@@ -518,6 +518,25 @@ describe("cli settings … sources", () => {
     expect((await cli(["settings", "list"])).stdout).toContain("client papi-client; secret …2c9e\n");
   });
 
+  it("gives a script a separate reporting token and keeps it out of settings and logs", async () => {
+    const monitoring = { severity: "critical", healthUrl: null, preparationBy: "02:25" };
+    await cli(["settings", "apply", "sources"], {
+      kind: "app",
+      name: "Archive",
+      schedule: SCHEDULE,
+      retention: DEFAULT_RETENTION,
+      monitoring,
+    });
+    const [row] = await getDb().select().from(sources);
+    const issued = await cli(["tokens", "create", "preparation", "--source", row!.id], undefined, {
+      keep: false,
+    });
+    expect(issued.stdout).toMatch(/^mgp_[a-zA-Z0-9_-]{43}\n$/);
+    const shown = await cli(["settings", "show", "sources", "--id", row!.id]);
+    expect(shown.json()).toMatchObject({ monitoring, hasPreparationToken: true });
+    expect(printed.join("")).not.toContain(issued.stdout.trim());
+  });
+
   it("prints an app source's .env lines once, and issues new agent tokens", async () => {
     const added = await cli(["settings", "apply", "sources"], {
       kind: "app",

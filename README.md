@@ -48,7 +48,7 @@ as Hetzner Object Storage.
   keys and the repository password, so the plain restic command line
   restores everything even when this app is gone. In the app, each snapshot
   downloads as a tar or zip file.
-- **Alerts** by email and in Slack when a backup fails or is overdue, and a heartbeat URL
+- **[Monitoring and alerts](docs/sources.md#monitoring-and-alerts)** for service outages, missing or failed preparation and failed or overdue backups. Email and Slack can repeat critical alerts. Set a heartbeat URL
   for an outside monitor, which raises the alarm when the app itself stops.
 - **Admins only:** [IAM passkeys](docs/configuration.md#iam-passkeys-on-a-new-installation)
   or direct external OpenID Connect sign-in requires a

@@ -79,7 +79,12 @@ async function check(sub: string, sid?: string) {
 }
 
 /** Additional checks after the signed ID token and nonce have been verified by Better Auth. */
-export async function nativeProof(token: string | undefined, claims: Record<string, unknown>, sub: string) {
+export async function nativeProof(
+  token: string | undefined,
+  claims: Record<string, unknown>,
+  sub: string,
+  onFailure?: (reason: "expired" | "access_denied" | "unavailable") => void,
+) {
   try {
     if (!token || decodeProtectedHeader(token).alg !== "RS256") return null;
     const { sid, auth_time } = login.parse(claims);
@@ -93,10 +98,15 @@ export async function nativeProof(token: string | undefined, claims: Record<stri
     if (auth_time * 1000 > checkedAt.getTime() + 30_000) return null;
     const authenticatedAt = new Date(Math.min(auth_time * 1000, checkedAt.getTime()));
     const expiresAt = new Date(authenticatedAt.getTime() + config().SESSION_HOURS * 3600_000);
-    if (!(expiresAt > checkedAt)) return null;
-    const result = await check(sub, sid);
-    if (typeof result === "string" || (grant && result.rights !== fingerprint(grant.mg_rev, grant.groups)))
+    if (!(expiresAt > checkedAt)) {
+      onFailure?.("expired");
       return null;
+    }
+    const result = await check(sub, sid);
+    if (typeof result === "string" || (grant && result.rights !== fingerprint(grant.mg_rev, grant.groups))) {
+      onFailure?.(result === "unavailable" ? "unavailable" : "access_denied");
+      return null;
+    }
     return {
       oidcSid: sid,
       authenticatedAt,

@@ -427,6 +427,59 @@ describe("alerts", () => {
     }
   });
 
+  it("suspends the heartbeat on missed samples, independently of service recovery", async () => {
+    const admin = await createUser({ isSuperadmin: true });
+    const db = getDb();
+    const hits: string[] = [];
+    const server = createServer((req, res) => {
+      hits.push(req.url ?? "");
+      res.end("ok");
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const heartbeatUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/ping`;
+      await request("PUT", "/api/v1/notifications", {
+        userId: admin.id,
+        body: { email, heartbeatUrl, notifyRecovery: true },
+      });
+      await setUpTarget(admin);
+      const input = {
+        kind: "app",
+        name: "Login",
+        schedule: { type: "daily", time: "03:35" },
+        retention: DEFAULT_RETENTION,
+        monitoring: {
+          healthUrl: "https://login.example.org/health",
+          preparationBy: null,
+          severity: "normal",
+        },
+      };
+      const created = await request("POST", "/api/v1/sources", { userId: admin.id, body: input });
+      const id = created.body.source.id as string;
+      const [row] = await db.select().from(sources).where(eq(sources.id, id));
+      const tick = (ms: number) => new Date(row!.updatedAt.getTime() + ms);
+      await checkAlerts(db, tick(179999));
+      expect(await mails()).toHaveLength(0);
+      await checkAlerts(db, tick(180000));
+      expect((await mails())[0]?.Subject).toContain("Monitoring overdue");
+      await checkAvailability(db, tick(240000), async () => null);
+      await checkAlerts(db, tick(240000));
+      expect((await mails())[0]?.Subject).toContain("Monitoring resumed");
+      await checkAlerts(db, tick(1200000));
+      await checkAlerts(db, tick(1260000));
+      expect(hits).toHaveLength(1);
+      expect(await mails()).toHaveLength(3);
+      await checkAvailability(db, tick(1320000), async () => "HTTP 503");
+      await checkAlerts(db, tick(1320000));
+      expect(hits).toHaveLength(2);
+      const subjects = (await mails()).map((m) => m.Subject);
+      expect(subjects[0]).toContain("Monitoring resumed");
+      expect(subjects.join(" ")).not.toContain("Service back online");
+    } finally {
+      server.close();
+    }
+  });
+
   it("calls the heartbeat only while all is well", async () => {
     const admin = await createUser({ isSuperadmin: true });
     const hits: string[] = [];

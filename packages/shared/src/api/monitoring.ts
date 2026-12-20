@@ -50,7 +50,7 @@ export const preparationSchema = z.object({
 });
 export type Preparation = z.infer<typeof preparationSchema>;
 
-export const checks = ["availability", "preparation", "backup"] as const;
+export const checks = ["availability", "sampling", "preparation", "backup"] as const;
 export type Check = (typeof checks)[number];
 const deliverySchema = z.object({
   at: z.string(),

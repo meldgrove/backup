@@ -8,13 +8,23 @@ import { randomSecret, sha256Hex } from "../core/crypto";
 import type { DbOrTx } from "../db/client";
 import { sources } from "../db/schema";
 import { conflict, unauthorized, validationError } from "../http/errors";
-import { nextDailyAt } from "../sources/schedule";
 
 type State = NonNullable<typeof sources.$inferSelect.preparation>;
 
+/** Resolve each local day separately. Move a skipped time forward by the gap
+ * and use the first occurrence of a repeated time, once per day. */
+export function nextDeadline(time: string, after: Date, zone: string): Date {
+  const local = Temporal.Instant.fromEpochMilliseconds(after.getTime()).toZonedDateTimeISO(zone);
+  const day = local.toPlainDate();
+  const at = (date: Temporal.PlainDate) =>
+    date.toZonedDateTime({ timeZone: zone, plainTime: time }).epochMilliseconds;
+  const today = at(day);
+  return new Date(today > after.getTime() ? today : at(day.add({ days: 1 })));
+}
+
 export function waiting(time: string, now = new Date()): State {
   return {
-    deadline: nextDailyAt(time, now, config().TZ).toISOString(),
+    deadline: nextDeadline(time, now, config().TZ).toISOString(),
     status: "waiting",
     at: null,
     runId: null,
@@ -27,7 +37,7 @@ export function waiting(time: string, now = new Date()): State {
 export function advance(state: State, time: string, now: Date): State {
   const due = new Date(state.deadline);
   if (due > now) return state;
-  const next = nextDailyAt(time, now, config().TZ).toISOString();
+  const next = nextDeadline(time, now, config().TZ).toISOString();
   if (state.problem === "failed" && state.status === "failed") return { ...state, deadline: next };
   return {
     ...state,
@@ -101,10 +111,10 @@ export async function reportPreparation(
         // Only an on-time success covers today's deadline. A late retry cannot cover tomorrow.
         const time = row.monitoring.preparationBy;
         const zone = config().TZ;
-        const due = nextDailyAt(time, now, zone);
+        const due = nextDeadline(time, now, zone);
         const date = new Intl.DateTimeFormat("en-CA", { timeZone: zone });
         if (date.format(due) === date.format(now))
-          state.deadline = nextDailyAt(time, due, zone).toISOString();
+          state.deadline = nextDeadline(time, due, zone).toISOString();
       }
       state.status = event.status;
       state.problem = event.status === "failed" ? "failed" : null;

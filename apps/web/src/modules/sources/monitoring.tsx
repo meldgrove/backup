@@ -21,7 +21,9 @@ export function CheckBadges({ source }: { source: SourceRead }) {
   if (!source.enabled) return null;
   return (
     <>
-      {availability || source.monitoring?.healthUrl ? (
+      {source.monitoringOverdue ? (
+        <ToneBadge tone="danger">{t("monitoringOverdue")}</ToneBadge>
+      ) : availability || source.monitoring?.healthUrl ? (
         <div className="flex items-center gap-2">
           <span className="text-muted-foreground text-xs">{t("availability")}</span>
           <ToneBadge

@@ -57,6 +57,23 @@ describe("dashboard", () => {
     expect(rowOf("Archive")).toHaveTextContent("CollectionOKServiceUnavailablePreparationFailed");
   });
 
+  it("does not display an old success as a healthy service", async () => {
+    stubFetch({
+      body: dashboard({
+        sources: [
+          appSource({
+            name: "Archive",
+            monitoringOverdue: true,
+            availability: { at: "2026-11-20T01:15:00Z", failures: 0, message: null },
+          }),
+        ],
+      }),
+    });
+    renderPage(<DashboardPage />);
+    expect(await screen.findByText("Monitoring overdue")).toBeVisible();
+    expect(rowOf("Archive")).not.toHaveTextContent("Available");
+  });
+
   it("labels each source's state", async () => {
     stubFetch({
       body: dashboard({

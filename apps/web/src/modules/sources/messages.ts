@@ -14,6 +14,8 @@ export const messages = defineMessages({
     critical: "Critical alerts",
     criticalHint: "Repeat alerts every 15 minutes until recovery. Otherwise, send one alert per problem.",
     availability: "Service",
+    monitoringOverdue: "Monitoring overdue",
+    sampling: "Service checks",
     preparation: "Preparation",
     backup: "Collection",
     unavailable: "Unavailable",

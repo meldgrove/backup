@@ -1,5 +1,4 @@
 import type { Check, SourceAlert } from "@backup/shared/api/monitoring";
-import { checkDeadlines } from "./preparation";
 import * as Sentry from "@sentry/node";
 import nodemailer from "nodemailer";
 import { and, eq, sql } from "drizzle-orm";
@@ -270,7 +269,6 @@ const problemText = { failed: "failed", overdue: "is overdue" } as const;
  * sends what changed; calls the heartbeat while nothing is wrong.
  */
 export async function checkAlerts(db: Db, now = new Date()) {
-  await checkDeadlines(db, now);
   const settings = await stored(db);
   const rows = await listSourceRows(db);
   const views = await sourceViews(db, rows, now);
@@ -287,7 +285,7 @@ export async function checkAlerts(db: Db, now = new Date()) {
       now,
     });
     if (!row.enabled) continue;
-    const unavailable = (row.availability?.failures ?? 0) >= 3;
+    const unavailable = Boolean(row.availability?.pending) || (row.availability?.failures ?? 0) >= 3;
     const preparation = row.preparation?.problem ?? row.preparation?.pending ?? null;
     if (problem || unavailable || preparation) healthy = false;
     const alert = sourceNotifier(db, row, settings, now);
@@ -301,6 +299,14 @@ export async function checkAlerts(db: Db, now = new Date()) {
           }
         : { subject: "Service back online", text: "The public endpoint responds again." },
     );
+    if (row.availability?.pending) {
+      await db
+        .update(sources)
+        .set({ availability: sql`${sources.availability} - 'pending'` })
+        .where(
+          and(eq(sources.id, row.id), sql`${sources.availability}->>'pending' = ${row.availability.pending}`),
+        );
+    }
     await alert(
       "preparation",
       preparation,
@@ -414,12 +420,9 @@ function sourceNotifier(db: Db, row: SourceRow, settings: StoredNotifications, n
       const off = { status: "off" as const, at, sent: false };
       if (!problem && same && last && last.status !== "failed") return last;
       if (!problem && (!settings.notifyRecovery || (!same && !last?.sent && !legacy))) return off;
-      if (same && last) {
-        if (
-          last.status === "sent" &&
-          !(critical && problem && now.getTime() - Date.parse(last.at) >= REMINDER_MS)
-        )
-          return last;
+      if (same && last?.status === "sent") {
+        const reminder = critical && problem && now.getTime() - Date.parse(last.at) >= REMINDER_MS;
+        if (!reminder) return last;
       }
       if (!channels[channel])
         return same && last?.status === "off" ? last : { ...off, sent: Boolean(same && last?.sent) };

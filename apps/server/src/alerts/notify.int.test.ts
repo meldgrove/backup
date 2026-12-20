@@ -140,6 +140,41 @@ describe("alerts", () => {
     expect(check).not.toHaveBeenCalled();
   });
 
+  it("reports an outage that recovered while alert delivery was busy", async () => {
+    process.env.SLACK_BOT_TOKEN = SLACK_TOKEN;
+    resetConfigForTests();
+    const posted = fakeSlack(() => ({ ok: true }));
+    const { id: userId } = await createUser({ isSuperadmin: true });
+    await request("PUT", "/api/v1/notifications", {
+      userId,
+      body: { email: { ...email, enabled: false }, slackId: "C0123456789", notifyRecovery: true },
+    });
+    await request("POST", "/api/v1/sources", {
+      userId,
+      body: {
+        kind: "app",
+        name: "Archive",
+        schedule: { type: "daily", time: "03:35" },
+        retention: DEFAULT_RETENTION,
+        monitoring: {
+          healthUrl: "https://login.example.org/health",
+          preparationBy: null,
+          severity: "normal",
+        },
+      },
+    });
+    const db = getDb();
+    for (const result of ["HTTP 502", "HTTP 502", "HTTP 502", null]) {
+      await checkAvailability(db, new Date(), async () => result);
+    }
+    await checkAlerts(db);
+    await checkAlerts(db);
+    await checkAlerts(db);
+    expect(posted).toHaveLength(2);
+    expect(posted[0]!.text).toContain("Service unavailable");
+    expect(posted[1]!.text).toContain("Service back online");
+  });
+
   it("posts alerts to the saved Slack ID, also when the email fails", async () => {
     process.env.SLACK_BOT_TOKEN = SLACK_TOKEN;
     resetConfigForTests();

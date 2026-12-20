@@ -102,9 +102,15 @@ export async function checkAvailability(db: Db, now = new Date(), check = probe)
       const url = row.monitoring!.healthUrl!;
       const message = await check(url).catch(() => "Unreachable or timed out");
       const failures = message === null ? 0 : (row.availability?.failures ?? 0) + 1;
+      // Merge the sample into the live row. The alert worker may have acknowledged
+      // the previous incident while this probe was in flight.
+      const at = now.toISOString();
+      const sample = { at, failures, message, ...(failures === 3 ? { pending: at } : {}) };
       await db
         .update(sources)
-        .set({ availability: { at: now.toISOString(), failures, message } })
+        .set({
+          availability: sql`coalesce(${sources.availability}, '{}'::jsonb) || ${JSON.stringify(sample)}::jsonb`,
+        })
         .where(
           and(
             eq(sources.id, row.id),

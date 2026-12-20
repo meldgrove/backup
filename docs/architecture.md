@@ -356,8 +356,9 @@ download.
 
 ## Alerts
 
-Every minute the worker checks public HTTPS endpoints, evaluates
-preparation deadlines and sends alerts. PostgreSQL
+Every minute the worker checks public HTTPS endpoints and evaluates
+preparation deadlines. A separate job sends alerts so slow delivery
+cannot delay the checks. PostgreSQL
 keeps consecutive failures, outstanding deadlines, preparation attempts
 and the last Slack and email results for each source and check. These
 survive restarts. The worker retries failed channels and repeats critical

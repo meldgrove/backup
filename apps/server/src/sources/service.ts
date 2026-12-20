@@ -1,5 +1,5 @@
 import { waiting } from "../alerts/preparation";
-import { preparationSchema } from "@backup/shared/api/monitoring";
+import { availabilitySchema, preparationSchema } from "@backup/shared/api/monitoring";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { AGENT_TOKEN_PREFIX } from "@backup/shared/api/agent";
 import { hubspotConfigSchema } from "@backup/shared/api/sources";
@@ -156,7 +156,7 @@ export async function sourceViews(db: DbOrTx, rows: SourceRow[], now = new Date(
       schedule: row.schedule,
       retention: retentionOf(row.retention),
       monitoring: row.monitoring ?? undefined,
-      availability: row.availability ?? undefined,
+      availability: row.availability ? availabilitySchema.parse(row.availability) : undefined,
       preparation: row.preparation ? preparationSchema.parse(row.preparation) : undefined,
       hasPreparationToken: row.monitoring?.preparationBy ? Boolean(row.preparationTokenHash) : undefined,
       deliveries: row.deliveries ?? undefined,

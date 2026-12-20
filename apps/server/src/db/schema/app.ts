@@ -48,7 +48,7 @@ export const sources = pgTable(
     /** The problem the admins were last told about (failed, overdue), or null. */
     alertState: text("alert_state"),
     monitoring: jsonb("monitoring").$type<Monitoring>(),
-    availability: jsonb("availability").$type<Availability>(),
+    availability: jsonb("availability").$type<Availability & { pending?: string }>(),
     preparation: jsonb("preparation").$type<
       Preparation & { runId: string | null; pending: "failed" | "overdue" | null }
     >(),

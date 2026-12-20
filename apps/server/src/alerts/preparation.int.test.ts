@@ -4,6 +4,7 @@ import { getDb } from "../db/client";
 import { runs, sources } from "../db/schema";
 import { createUser, request, resetDatabase } from "../test/helpers";
 import { checkAlerts } from "./notify";
+import { checkDeadlines } from "./preparation";
 
 vi.mock("../auth/resolve", () => import("../test/resolve-mock"));
 
@@ -75,6 +76,7 @@ it.each([true, false])(
     const { userId, token, view } = await setup();
     const deadline = new Date((await view()).preparation.deadline as string);
     if (started) await report(token, { status: "started" });
+    await checkDeadlines(getDb(), deadline);
     await checkAlerts(getDb(), deadline);
     const dashboard = (await request("GET", "/api/v1/dashboard", { userId })).body;
     expect(dashboard.sources[0]).toMatchObject({
@@ -118,6 +120,7 @@ it("covers one local deadline per success, including after a late retry", async 
     const tomorrow = new Date(2026, 11, 21, 2, 25);
     expect((await view()).preparation.deadline).toBe(tomorrow.toISOString());
     vi.setSystemTime(tomorrow);
+    await checkDeadlines(getDb(), tomorrow);
     await checkAlerts(getDb());
     expect((await view()).preparation.status).toBe("overdue");
     vi.setSystemTime(new Date(2026, 11, 21, 2, 30));

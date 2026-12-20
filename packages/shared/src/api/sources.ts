@@ -445,6 +445,7 @@ export type SnapshotSummary = z.infer<typeof snapshotSummarySchema>;
 const sourceBase = {
   monitoring: monitoringSchema.optional(),
   availability: availabilitySchema.optional(),
+  monitoringOverdue: z.boolean().optional(),
   preparation: preparationSchema.optional(),
   deliveries: deliveriesSchema.optional(),
   hasPreparationToken: z.boolean().optional(),

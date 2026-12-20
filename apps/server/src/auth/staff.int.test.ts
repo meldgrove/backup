@@ -103,9 +103,15 @@ async function pending() {
   expect(params.get("nonce")).toBeTruthy();
   const path =
     "/api/auth/callback/oidc?" + new URLSearchParams({ state: params.get("state")!, code: "fixture" });
-  return async () => {
+  return async (expectedError?: string) => {
     nonce = params.get("nonce")!;
     const callback = await request("GET", path, { headers: { cookie: cookies(result.headers) } });
+    if (expectedError) {
+      expect(callback.status).toBe(302);
+      expect(new URL(callback.headers.get("location")!, config().APP_URL).searchParams.get("error")).toBe(
+        expectedError,
+      );
+    }
     return cookies(callback.headers);
   };
 }
@@ -204,6 +210,13 @@ describe("staff sign-in and provider migration", () => {
     overrides = {};
     profile = { sub: subject, groups };
     badSignature = false;
+  });
+  it("distinguishes an expired callback from a verified subject without access", async () => {
+    await apply(initial());
+    overrides = { sub: "unassigned" };
+    const finish = await pending();
+    expect((await me(await finish("access_denied"))).status).toBe(401);
+    expect((await me(await finish("state_mismatch"))).status).toBe(401);
   });
   it("only starts native on a fresh installation with explicit reviewed administrator roles", async () => {
     configureNative();
@@ -402,9 +415,9 @@ describe("staff sign-in and provider migration", () => {
     overrides = { ...valid, auth_time };
     const active = nativeStatus;
     nativeStatus = { ...active, protected: false };
-    expect((await login()).status).toBe(401);
+    expect((await me(await (await pending())("access_denied"))).status).toBe(401);
     nativeStatus = null;
-    expect((await login()).status).toBe(401);
+    expect((await me(await (await pending())("unavailable"))).status).toBe(401);
     nativeStatus = active;
     expect((await login()).body).toMatchObject({ isAdmin: true, isSuperadmin: false });
     expect(lastStatus).toEqual({

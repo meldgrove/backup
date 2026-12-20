@@ -21,6 +21,7 @@ function createAuth() {
     basePath: "/api/auth",
     secret: settings.AUTH_SECRET,
     trustedOrigins: [settings.APP_URL],
+    onAPIError: { errorURL: new URL("/sign-in", appUrl).toString() },
     // Provider errors can contain tokens, addresses and response payloads.
     logger: { level: "warn", log: (level) => logger.warn({ authLevel: level }, "sign-in library warning") },
     database: drizzleAdapter(getDb(), {
@@ -112,7 +113,15 @@ function createAuth() {
             disableSignUp: true,
             disableImplicitSignUp: true,
             overrideUserInfo: false,
-            getUserInfo: staffProfile,
+            getUserInfo: async (tokens) => {
+              const profile = await staffProfile(tokens);
+              // Better Auth would turn every null profile into the same opaque callback error.
+              if (typeof profile === "string")
+                throw new APIError("FOUND", undefined, {
+                  location: new URL("/sign-in?error=" + profile, appUrl).href,
+                });
+              return profile;
+            },
             accountSubject: ({ profile }) => profile.sub ?? "",
           },
         ],
@@ -150,9 +159,15 @@ function createAuth() {
 export type Auth = ReturnType<typeof createAuth>;
 let instance: Auth | undefined;
 
-/** The authentication library instance (created on first use, after configuration loads). */
-export function auth(): Auth {
-  instance ??= createAuth();
+// Better Auth discovers the issuer only at initialization. Recheck on a new
+// sign-in after ten seconds, even if discovery previously found no provider.
+// Ordinary session checks and callbacks share the existing instance.
+let refreshAfter = 0;
+export function auth(startingSignIn = false): Auth {
+  if (!instance || (startingSignIn && Date.now() >= refreshAfter)) {
+    instance = createAuth();
+    refreshAfter = Date.now() + 10_000;
+  }
   return instance;
 }
 

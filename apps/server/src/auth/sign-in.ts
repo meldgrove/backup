@@ -58,7 +58,7 @@ async function groupRole(policy: StaffPolicy, claims: Record<string, unknown>, a
       redirect: "error",
       signal: AbortSignal.timeout(10000),
     });
-    if (!discovery.ok) return false;
+    if (!discovery.ok) return null;
     const metadata = (await discovery.json()) as { issuer?: unknown; userinfo_endpoint?: unknown };
     if (metadata.issuer !== policy.issuer || typeof metadata.userinfo_endpoint !== "string") return false;
     const url = new URL(metadata.userinfo_endpoint);
@@ -69,7 +69,7 @@ async function groupRole(policy: StaffPolicy, claims: Record<string, unknown>, a
       redirect: "error",
       signal: AbortSignal.timeout(10000),
     });
-    if (!response.ok) return false;
+    if (!response.ok) return null;
     profile = (await response.json()) as Record<string, unknown>;
     if (profile.sub !== claims.sub) return false;
   }
@@ -106,8 +106,14 @@ export async function staffProfile(tokens: { idToken?: string; accessToken?: str
   )
     return null;
   const policy = active.policy;
-  const native = policy.mode === "native" ? await nativeProof(tokens.idToken, claims, sub) : null;
-  if (policy.mode === "native" && !native) return null;
+  let failure: "expired" | "access_denied" | "unavailable" | null = null;
+  const native =
+    policy.mode === "native"
+      ? await nativeProof(tokens.idToken, claims, sub, (reason) => {
+          failure = reason;
+        })
+      : null;
+  if (policy.mode === "native" && !native) return failure;
   const expiresAt =
     native?.expiresAt ??
     new Date(Math.min(exp, iat + policy.maxAgeSeconds, Date.now() / 1000 + policy.maxAgeSeconds) * 1000);
@@ -115,7 +121,7 @@ export async function staffProfile(tokens: { idToken?: string; accessToken?: str
     expiresAt > new Date() &&
     (policy.mode !== "groups"
       ? "local"
-      : await groupRole(policy, claims, tokens.accessToken).catch(() => false));
+      : await groupRole(policy, claims, tokens.accessToken).catch(() => null));
   return db.transaction(async (tx) => {
     const [live] = await tx
       .select()
@@ -124,7 +130,7 @@ export async function staffProfile(tokens: { idToken?: string; accessToken?: str
       .for("share");
     if (!live || !configured(live.policy)) return null;
     const link = live.links.find((item) => item.subject === sub);
-    if (!link) return null;
+    if (!link) return "access_denied" as const;
     const [user] = await tx.select().from(users).where(eq(users.id, link.userId)).for("update");
     if (!user || user.adminSource !== (policy.mode === "groups" ? "group" : "local")) return null;
     if (!role) {
@@ -140,7 +146,8 @@ export async function staffProfile(tokens: { idToken?: string; accessToken?: str
         entityId: user.id,
         summary: "Ended administrator sessions after a failed access check",
       });
-      return null;
+      if (expiresAt <= new Date()) return "expired" as const;
+      return role === null ? ("unavailable" as const) : ("access_denied" as const);
     }
     if (policy.mode === "groups") {
       const isSuperadmin = role === "superadmin";
@@ -157,7 +164,8 @@ export async function staffProfile(tokens: { idToken?: string; accessToken?: str
           summary: isSuperadmin ? "Verified superadmin membership" : "Verified admin membership",
         });
       }
-    } else if (!user.isAdmin || user.isSuperadmin !== (link.role === "superadmin")) return null;
+    } else if (!user.isAdmin || user.isSuperadmin !== (link.role === "superadmin"))
+      return "access_denied" as const;
     if (native) {
       if (user.nativeCheckedAt && user.nativeCheckedAt > native.nativeCheckedAt) return null;
       if (user.nativeRights && user.nativeRights !== native.nativeRights)

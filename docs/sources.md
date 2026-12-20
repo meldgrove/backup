@@ -27,7 +27,10 @@ runs a preparation script.
   public DNS name on port 443 without credentials, query, fragment or
   secrets in the path. Backup expects a 2xx response within five seconds
   and follows no redirects. After three consecutive failures it alerts.
-  One success clears the outage. For sign-in, use
+  One success clears the outage. After three minutes without a check
+  result, Backup shows **Monitoring overdue**, alerts separately and
+  suspends the healthy heartbeat. A new result clears this warning even
+  if the service is still down. For sign-in, use
   `https://login.example.org/.well-known/openid-configuration`. The JSON
   issuer must match `https://login.example.org`. This checks discovery
   without signing in to an account.
@@ -38,7 +41,9 @@ runs a preparation script.
   calendar day before the deadline. The worker alerts on its next
   minute check after a failure or a missed deadline, even when the script
   never started. A late success clears the problem. It cannot cover
-  tomorrow's deadline.
+  tomorrow's deadline. A skipped deadline moves forward by the clock
+  change (02:25 becomes 03:25 for a one-hour jump). A repeated deadline
+  counts once, at its first occurrence.
 - **Critical alerts** repeat every 15 minutes until recovery. Normal
   alerts go out once per problem. The source page shows the latest
   attempt for each channel. Sent means Slack or the mail server accepted

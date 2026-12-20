@@ -156,6 +156,11 @@ export async function sourceViews(db: DbOrTx, rows: SourceRow[], now = new Date(
       schedule: row.schedule,
       retention: retentionOf(row.retention),
       monitoring: row.monitoring ?? undefined,
+      monitoringOverdue:
+        row.enabled && row.monitoring?.healthUrl
+          ? now.getTime() - (row.availability ? Date.parse(row.availability.at) : row.updatedAt.getTime()) >=
+            3 * 60_000
+          : undefined,
       availability: row.availability ? availabilitySchema.parse(row.availability) : undefined,
       preparation: row.preparation ? preparationSchema.parse(row.preparation) : undefined,
       hasPreparationToken: row.monitoring?.preparationBy ? Boolean(row.preparationTokenHash) : undefined,
@@ -424,7 +429,7 @@ export async function updateSource(db: DbOrTx, id: string, input: ParsedSourceIn
         ? { alertState: null, deliveries: null }
         : changeHealth || changePreparation
           ? {
-              deliveries: sql`${sources.deliveries} - ${changeHealth ? "availability" : ""}::text - ${changePreparation ? "preparation" : ""}::text`,
+              deliveries: sql`${sources.deliveries} - ${changeHealth ? "availability" : ""}::text - ${changeHealth ? "sampling" : ""}::text - ${changePreparation ? "preparation" : ""}::text`,
             }
           : {}),
       updatedAt: sql`now()`,

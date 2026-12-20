@@ -287,8 +287,18 @@ export async function checkAlerts(db: Db, now = new Date()) {
     if (!row.enabled) continue;
     const unavailable = Boolean(row.availability?.pending) || (row.availability?.failures ?? 0) >= 3;
     const preparation = row.preparation?.problem ?? row.preparation?.pending ?? null;
-    if (problem || unavailable || preparation) healthy = false;
+    if (problem || unavailable || preparation || view.monitoringOverdue) healthy = false;
     const alert = sourceNotifier(db, row, settings, now);
+    await alert(
+      "sampling",
+      view.monitoringOverdue ? "overdue" : null,
+      view.monitoringOverdue
+        ? {
+            subject: "Monitoring overdue",
+            text: "No service check has completed in the past three minutes. Check the Backup worker.",
+          }
+        : { subject: "Monitoring resumed", text: "Backup is checking the service again." },
+    );
     await alert(
       "availability",
       unavailable ? "unavailable" : null,

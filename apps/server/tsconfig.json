@@ -1,7 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "lib": ["ES2024"],
+    "lib": ["ES2024", "ESNext.Temporal"],
     "types": ["node"]
   },
   "include": ["src", "scripts", "drizzle.config.ts", "vitest.config.ts"]

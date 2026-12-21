@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, lt, sql, type SQL } from "drizzle-orm";
 import type { Run, RunDetail, RunKind, RunStats, RunStatus } from "@backup/shared/api/runs";
 import type { DbOrTx } from "../db/client";
 import { runs, sources } from "../db/schema";
+import { SAVE_UNCERTAIN } from "./agent-policy";
 import { config } from "../config";
 
 /** Lines a run's log keeps; the first and the newest stay when it grows. */
@@ -156,7 +157,20 @@ export async function endInterruptedRuns(
       .update(runs)
       .set({ status: "cancelled", finishedAt: sql`now()`, error: "Cancelled by an admin" })
       .where(and(running, eq(runs.cancelRequested, true)));
-    const again = { status: "queued", queuedAt: sql`now()`, startedAt: null, upload: null } as const;
+    // After EOF the snapshot might exist even if no result reached PostgreSQL.
+    // A missing entry in a bucket listing cannot prove it was never saved.
+    await tx
+      .update(runs)
+      .set({ status: "failed", finishedAt: sql`now()`, error: SAVE_UNCERTAIN })
+      .where(and(running, sql`${runs.upload}->>'saving' = 'true'`));
+    const again = {
+      status: "queued",
+      queuedAt: sql`case when ${runs.lockRetryAt} is null then now() else ${runs.queuedAt} end`,
+      startedAt: null,
+      // During an upgrade, a legacy open upload used the run ID as its job ID.
+      agentJobId: sql`case when ${runs.upload} is not null then coalesce(${runs.agentJobId}, ${runs.id}) else ${runs.agentJobId} end`,
+      upload: null,
+    } as const;
     const queued =
       interruption === "stopped"
         ? await tx.update(runs).set(again).where(running).returning({ id: runs.id })
@@ -177,14 +191,16 @@ export async function endInterruptedRuns(
 
 /** An admin stops a run: a queued one ends at once, a running one at the next check of its process. */
 export async function requestCancel(db: DbOrTx, runId: string) {
+  // One update so a running attempt cannot requeue between checking the two states.
   await db
     .update(runs)
-    .set({ status: "cancelled", finishedAt: sql`now()`, error: "Cancelled by an admin" })
-    .where(and(eq(runs.id, runId), eq(runs.status, "queued")));
-  await db
-    .update(runs)
-    .set({ cancelRequested: true })
-    .where(and(eq(runs.id, runId), eq(runs.status, "running")));
+    .set({
+      status: sql`case when ${runs.status} = 'queued' then 'cancelled' else ${runs.status} end`,
+      finishedAt: sql`case when ${runs.status} = 'queued' then now() else ${runs.finishedAt} end`,
+      error: sql`case when ${runs.status} = 'queued' then 'Cancelled by an admin' else ${runs.error} end`,
+      cancelRequested: sql`${runs.status} = 'running'`,
+    })
+    .where(and(eq(runs.id, runId), inArray(runs.status, ["queued", "running"])));
 }
 
 export async function isCancelRequested(db: DbOrTx, runId: string): Promise<boolean> {

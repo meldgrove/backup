@@ -130,6 +130,13 @@ scheduled backup is queued again, once. Schedule an app's backup before the
 times its own updates run database migrations: a fresh backup is the way
 back.
 
+**Repository locks.** Backup checks for stale locks before handing out
+an app job. If a lock still blocks a scheduled backup, the agent can
+receive one fresh job for that collection. A manual backup reports
+the problem after a short wait. Check the run and its snapshot before
+[retrying a missed collection](deployment.md#a-repository-lock-blocked-a-backup),
+especially if a restart interrupted the save.
+
 **Existing agents.** An agent already configured with a legacy `bkp_` token
 keeps working with its original source and database. Backup checks the
 entire token against the stored hash. New and replacement tokens use

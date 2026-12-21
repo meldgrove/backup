@@ -34,7 +34,7 @@ export function agentRoutes() {
 
   router.post("/poll", bodyLimit({ maxSize: 64 * 1024 }), async (c) => {
     const report = await jsonBody(c, agentPollSchema);
-    return c.json(await poll(getDb(), c.get("source"), report));
+    return c.json(await poll(getDb(), c.get("source"), report, c.get("receivedAt")));
   });
 
   router.put(

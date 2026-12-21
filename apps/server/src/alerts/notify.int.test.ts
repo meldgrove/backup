@@ -1,3 +1,4 @@
+import { LOCK_EXHAUSTED, LOCK_PENDING } from "../runs/agent-policy";
 import { checkAvailability } from "./availability";
 import { createServer } from "node:http";
 import { createServer as createTcpServer, type AddressInfo } from "node:net";
@@ -62,6 +63,103 @@ describe("alerts", () => {
     vi.restoreAllMocks();
     delete process.env.SLACK_BOT_TOKEN;
     resetConfigForTests();
+  });
+
+  it("groups a repository blockage across apps, reminds for critical sources, and resumes heartbeat only after recovery", async () => {
+    process.env.SLACK_BOT_TOKEN = SLACK_TOKEN;
+    resetConfigForTests();
+    let slackOk = false;
+    const posted = fakeSlack(() => ({ ok: slackOk }));
+    const admin = await createUser({ isSuperadmin: true });
+    const db = getDb();
+    await setUpTarget(admin);
+    const hits: string[] = [];
+    const server = createServer((req, res) => {
+      hits.push(req.url!);
+      res.end("ok");
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const heartbeatUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/ping`;
+      await request("PUT", "/api/v1/notifications", {
+        userId: admin.id,
+        body: {
+          email,
+          slackId: "C0123456789",
+          heartbeatUrl,
+          notifyRecovery: true,
+        },
+      });
+      async function source(name: string, critical = false) {
+        const [row] = await db
+          .insert(sources)
+          .values({
+            kind: "app",
+            name,
+            schedule: { type: "daily", time: "02:00" },
+            retention: DEFAULT_RETENTION,
+            monitoring: { severity: critical ? "critical" : "normal", healthUrl: null, preparationBy: null },
+          })
+          .returning();
+        return row!.id;
+      }
+      const first = await source("Fixture One", true);
+      const second = await source("Fixture Two");
+      const other = await source("Separate");
+      const start = Date.now();
+      const tick = (minute: number) => checkAlerts(db, new Date(start + minute * 60_000));
+      const backup = (sourceId: string, error: string | null, minute: number) =>
+        db.insert(runs).values({
+          kind: "backup",
+          sourceId,
+          trigger: "schedule",
+          status: error ? "failed" : "succeeded",
+          error,
+          queuedAt: new Date(start + minute * 60_000),
+          finishedAt: new Date(start + minute * 60_000),
+        });
+      await db.insert(runs).values({
+        kind: "backup",
+        sourceId: first,
+        trigger: "schedule",
+        status: "queued",
+        error: LOCK_PENDING,
+      });
+      await tick(0);
+      expect(posted).toHaveLength(1);
+      expect(posted[0]!.text).toContain("[Critical] Backup repository locked");
+      expect(posted[0]!.text).not.toContain("Fixture");
+      expect(await mails()).toHaveLength(1);
+      expect(hits).toEqual([]);
+      slackOk = true;
+      await db.update(runs).set({ status: "failed", error: LOCK_EXHAUSTED, finishedAt: new Date() });
+      await backup(second, LOCK_EXHAUSTED, 1);
+      await tick(1);
+      await tick(14);
+      expect(posted).toHaveLength(2);
+      expect(await mails()).toHaveLength(1);
+      await tick(16);
+      expect(posted).toHaveLength(3);
+      expect(await mails()).toHaveLength(2);
+      await backup(other, "The agent reported: dump failed", 17);
+      await backup(first, null, 17);
+      await tick(17);
+      expect(posted.at(-1)!.text).toContain("Backup failed: Separate");
+      expect(posted).toHaveLength(4);
+      await backup(second, null, 18);
+      await tick(18);
+      await tick(19);
+      expect(posted).toHaveLength(5);
+      expect(posted.at(-1)!.text).toContain("Repository lock alert cleared");
+      expect(hits).toEqual([]);
+      await db.update(sources).set({ lastSuccessAt: new Date(start + 20 * 60_000) });
+      await backup(other, null, 20);
+      await tick(20);
+      expect(posted.at(-1)!.text).toContain("Backup back to normal: Separate");
+      expect(hits).toEqual(["/ping"]);
+    } finally {
+      server.close();
+    }
   });
 
   it("detects an outage before collection, retries Slack alone and repeats critical alerts until recovery", async () => {

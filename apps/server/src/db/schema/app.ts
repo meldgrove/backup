@@ -62,7 +62,13 @@ export const sources = pgTable(
 );
 
 /** Progress of an agent's upload, for timeouts and the run page. */
-export type AgentUploadState = { parts: number; bytes: number; lastActivityAt: string };
+export type AgentUploadState = {
+  parts: number;
+  bytes: number;
+  lastActivityAt: string;
+  /** Totals verified. After a crash we cannot assume that restic saved nothing. */
+  saving?: boolean;
+};
 
 /**
  * Runs: backups of a source (`backup`), of this app's own database
@@ -88,6 +94,10 @@ export const runs = pgTable(
     /** Steps and per-item errors; at most LOG_LIMIT lines (runs/service.ts). */
     log: jsonb("log").$type<string[]>().notNull().default([]),
     upload: jsonb("upload").$type<AgentUploadState>(),
+    /** The last job handed to the agent. Each new attempt gets its own protocol ID. */
+    agentJobId: uuid("agent_job_id"),
+    /** Earliest pickup of the one lock retry. Survives both kinds of restart. */
+    lockRetryAt: timestamp("lock_retry_at", { withTimezone: true }),
     /** An admin asked to stop it; the process running it stops at the next check. */
     cancelRequested: boolean("cancel_requested").notNull().default(false),
   },

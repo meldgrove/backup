@@ -31,8 +31,9 @@ chunks, also across sources), compresses, and checks the repository.
 restic runs as a child process with the repository in its environment
 (`RESTIC_REPOSITORY`, `RESTIC_PASSWORD`, `AWS_*`), never in its arguments,
 and without the app's own environment. Its cache is in `DATA_DIR/cache`.
-Backups use `--retry-lock 30m`, the upkeep `--retry-lock 2h`, so the two
-wait for each other instead of failing.
+Worker backups use `--retry-lock 30m` and upkeep uses `--retry-lock 2h`.
+App uploads use `--retry-lock 10s` because they can request one fresh
+stream after checking for stale locks again.
 
 ## Runs
 
@@ -59,16 +60,17 @@ summary.
 
 ## Restarts and deploys
 
-A deploy can restart `web` and `worker` at any time, also in the middle of a
-backup, and deploys can follow each other closely, so a deploy must never
-fail a backup. `endInterruptedRuns` (`runs/service.ts`) ends the runs a
-restart interrupted; a run an admin asked to cancel ends as cancelled. The
-others depend on how the run lost its process (`Interruption`):
+A deploy can restart `web` and `worker` at any time. Interrupted work
+can be queued again as long as it is safe to replay.
+`endInterruptedRuns` in `runs/service.ts` ends interrupted runs and honors
+admin cancellations. The other outcomes depend on how the run lost its
+process (`Interruption`).
 
 - **`stopped`**: its process stopped it for a restart (`web` or `worker` got
   `SIGTERM`, or the agent was stopped). The run did not cause that: it goes
-  back into the queue with its trigger as it was, a new `queuedAt` and a
-  line in its log, however often that happens, also a `manual` one.
+  back into the queue with its trigger as it was and a line in its log,
+  however often that happens, including a `manual` run. The queue time
+  resets unless the run has already used its lock retry.
 - **`lost`**: its process ended without stopping it (a crash, `SIGKILL`), or
   the agent restarted during its upload. The run may be the cause and would
   end its process again and again: a run with the trigger `schedule` goes
@@ -92,7 +94,11 @@ part.
   it starts, `failOrphanedUploads` ends the uploads a process left running
   (`lost`).
   The agent then gets `410` for its next part, goes back to polling, and the
-  next poll hands out the same job (same id) again.
+  next eligible poll hands out a fresh job ID for the same run. Once
+  totals match, `upload.saving` is stored before closing stdin. If a
+  restart interrupts that save without a confirmed result, the run
+  fails for operator reconciliation. An absent snapshot in a bucket
+  listing cannot prove the save failed.
 - **The agent:** an agent that is stopped during its upload (an update)
   reports `fail` with "The agent was stopped" (`AGENT_STOPPED_MESSAGE`):
   `stopped`. One that was killed polls while its upload is open: `lost`.
@@ -108,13 +114,29 @@ part.
 
 `compose.yaml` gives `web` and `worker` a minute to stop
 (`stop_grace_period`), so restic can remove its locks before Docker kills
-the process. A lock that no restic holds any more (after a kill, or a lock
-file the bucket left out of its listing for days) would hold back the next
-runs: backups wait for a lock up to 30 minutes, the upkeep up to 2 hours.
-So before each of its runs, the worker removes stale locks (`restic
-unlock`: locks older than 30 minutes, which restic renews every 5, or of a
-process of its host that ended) and notes it in the run's log; live locks
-stay. By hand, `restic unlock` with the recovery kit's values does the same.
+the process.
+
+## Repository locks
+
+The worker checks for stale locks before each run. The web process does
+the same for queued app backups, both scheduled and manual. Both use
+`restic unlock` with its normal stale-lock detection. Only restic decides
+which locks it can remove. A live shared lock allows another backup and
+a live exclusive lock prevents it. Each run records the check result.
+If cleanup fails, the backup still uses normal restic locking.
+
+Overlapping checks share one promise per repository within a process.
+A dedicated PostgreSQL session advisory lock serializes cleanup between
+roles. The two-minute cleanup budget includes waiting for that lock.
+Backups can run concurrently once cleanup ends.
+
+A connectivity check or an idle poll never starts cleanup. During
+cleanup a job stays queued and cancellable. After 35 seconds the poll
+can return without a job, leaving time inside the agent's one-minute
+timeout. The agent polls again within about ten seconds. Only an
+eligible poll can claim the job. The short claim transaction rechecks
+the run, token, repository, pickup deadline and maintenance exclusion.
+No storage request runs inside it.
 
 ## App sources: the agent protocol
 
@@ -137,6 +159,37 @@ backup.tar` and keeps an upload session in memory.
 5. `POST …/progress` keeps a long `pg_dump` alive; `POST …/fail` reports
    that the agent could not produce the stream. No part or progress for 60
    minutes ends the upload.
+
+An accepted `complete` acknowledges the verified stream. Only the restic
+result confirms a snapshot. Repeated completions with identical totals
+get the same acknowledgement for 30 minutes, scoped to that job ID.
+Each new attempt starts at part zero and gets its own ID, hash, timer
+and child. Late parts and progress get `410`. Late failure reports
+cannot end another attempt.
+
+In the Linux image, `setpriv` arms a parent-death signal before restic
+reads stdin. A web crash kills the child so it cannot interpret the lost
+pipe as the end of a verified archive. The next check can remove the
+abandoned lock.
+
+The server watches the child even during the agent's database dump.
+If stdin breaks, it allows two seconds for a normal exit, then sends
+`SIGINT` and allows two more seconds before `SIGKILL`. It drains output
+and waits for the child to close before releasing the run. Only exit 11
+without a reported snapshot allows a lock retry. A broken pipe alone
+says nothing about locks.
+
+For a scheduled collection, including one recovering from a crash, the
+server records `lockRetryAt` once, three to seven seconds ahead. The
+agent's regular polling adds jitter. After a handoff the next poll
+interval is capped at 30 seconds. The next eligible poll checks stale
+locks again and starts a fresh upload. Pickup must fall within ten
+minutes of `lockRetryAt` and within the original two-hour pickup window.
+That allows a five-minute progress interval during a long dump and a
+slow cleanup. It does not limit a healthy transfer. The lock budget
+survives restarts independently of the crash retry. Manual collections
+report contention directly so the operator controls the next attempt.
+No lock retry runs an external preparation script.
 
 ## Google Drive, S3 buckets, Personio, GitHub, HubSpot, MailerLite, Gmail, Notion and Tally Forms
 
@@ -365,6 +418,12 @@ survive restarts. The worker retries failed channels and repeats critical
 alerts every 15 minutes. Only channels that received a problem get its
 optional recovery message. The heartbeat runs every 15 minutes while
 all checks pass and the repository is ready.
+
+The alert check groups confirmed app lock failures and pending lock
+retries into a single repository notice. It tracks delivery separately
+for email and Slack and repeats the notice if any affected source is
+critical. Other backup problems, service checks and preparation alerts
+remain independent. A pending lock retry suppresses the heartbeat.
 
 [Preparation reports](sources.md#report-preparation) use a dedicated
 token stored as a SHA-256 hash. Reports lock the source row and match

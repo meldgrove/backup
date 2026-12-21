@@ -7,9 +7,10 @@ import { readSetting, writeSetting } from "../core/settings";
 import { activeRunOf, createRun } from "../runs/service";
 import { nextDailyAt, nextRunAfter } from "../sources/schedule";
 import { maintenanceTime } from "../target/target";
+import { AGENT_PICKUP_MS, LOCK_EXPIRED, LOCK_RETRY_WINDOW_MS, SAVE_UNCERTAIN } from "../runs/agent-policy";
 
-/** An agent's job waits this long for the agent to ask for it. */
-export const AGENT_PICKUP_MS = 2 * 3_600_000;
+export { AGENT_PICKUP_MS };
+
 /** A running upload without a part for this long has lost its web process (a little more than its own timeout). */
 const AGENT_STALE_MS = 65 * 60_000;
 
@@ -79,21 +80,28 @@ export async function expireAgentRuns(db: Db, now = new Date()) {
     .set({
       status: "failed",
       finishedAt: sql`now()`,
-      error:
-        "The agent did not ask for the job within 2 hours. Check that the app's backup-agent service runs with BACKUP_URL and BACKUP_TOKEN.",
+      error: sql`case when ${runs.lockRetryAt} is not null then ${LOCK_EXPIRED}
+        else ${"The agent did not ask for the job within 2 hours. Check that the app's backup-agent service runs with BACKUP_URL and BACKUP_TOKEN."} end`,
     })
     .where(
       and(
         eq(runs.kind, "backup"),
         eq(runs.status, "queued"),
         inArray(runs.sourceId, appSources),
-        lt(runs.queuedAt, new Date(now.getTime() - AGENT_PICKUP_MS)),
+        or(
+          lt(runs.queuedAt, new Date(now.getTime() - AGENT_PICKUP_MS)),
+          lt(runs.lockRetryAt, new Date(now.getTime() - LOCK_RETRY_WINDOW_MS)),
+        ),
       ),
     )
     .returning({ id: runs.id });
   const stale = await db
     .update(runs)
-    .set({ status: "failed", finishedAt: sql`now()`, error: "The agent stopped sending" })
+    .set({
+      status: "failed",
+      finishedAt: sql`now()`,
+      error: sql`case when ${runs.upload}->>'saving' = 'true' then ${SAVE_UNCERTAIN} else 'The agent stopped sending' end`,
+    })
     .where(
       and(
         eq(runs.kind, "backup"),

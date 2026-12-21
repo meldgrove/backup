@@ -12,7 +12,8 @@ import {
   lockClaims,
   type RunOutcome,
 } from "../runs/service";
-import { backupCommandOutput, removeStaleLocks, SELF_TAG, type Repository } from "../restic/restic";
+import { backupCommandOutput, SELF_TAG, type Repository } from "../restic/restic";
+import { clearStaleLocks } from "../restic/locks";
 import { openRepository } from "../target/target";
 import { githubOutline } from "../sources/github";
 import { gmailOutline } from "../sources/gmail";
@@ -189,23 +190,6 @@ async function backupSelf(
 }
 
 /**
- * Removes the repository's stale locks before a run, so that a lock no
- * restic holds any more never holds back backups and the upkeep. The run
- * goes on when that fails: its own restic commands then report the problem.
- */
-async function clearStaleLocks(db: Db, run: RunRow, repository: Repository, signal: AbortSignal) {
-  try {
-    const removed = await removeStaleLocks(repository, signal);
-    if (removed === 0) return;
-    await appendLog(db, run.id, `Removed ${removed} stale lock(s) from the repository`);
-    logger.warn({ runId: run.id, count: removed }, "stale restic locks removed");
-  } catch (error) {
-    if (signal.aborted) throw error;
-    logger.warn({ err: error, runId: run.id }, "stale restic locks could not be removed");
-  }
-}
-
-/**
  * Executes a claimed run to its end; an admin's cancellation stops it within
  * seconds. `stop` (the worker stops, as for a deploy) stops it too: restic
  * removes its locks, and the run is queued again, whatever its trigger.
@@ -223,7 +207,9 @@ export async function executeRun(db: Db, run: RunRow, stop?: AbortSignal) {
   let outcome: RunOutcome;
   try {
     const repository = await openRepository(db);
-    await clearStaleLocks(db, run, repository, signal);
+    const cleanup = await clearStaleLocks(repository, signal);
+    signal.throwIfAborted();
+    await appendLog(db, run.id, cleanup);
     if (run.kind === "maintenance") outcome = await runMaintenance(db, run, repository, signal);
     else if (run.kind === "self") outcome = await backupSelf(db, run, repository, signal);
     else outcome = await backupSource(db, run, repository, signal);

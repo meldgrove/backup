@@ -291,6 +291,33 @@ Under **Settings → Notifications**:
   15 minutes and a grace time of about an hour: it alerts when the calls
   stop, also when this app or its server is down.
 
+### A repository lock blocked a backup
+
+Check **Runs** for the affected time and open the run log. It shows
+the stale-lock check, time spent waiting for restic, any retry and the
+outcome. A successful cleanup by itself needs no action. The next alert
+check groups blocked app backups into one email or Slack notice per
+channel. Critical reminders continue every 15 minutes.
+
+1. Check for an active integrity check, prune or other exclusive restic
+   operation, including clients outside Backup. Let it finish. Never
+   force an unlock or delete lock objects.
+2. A scheduled app backup can request one fresh upload. Wait for its
+   result. Manual runs report the block immediately after the short lock
+   wait. If cleanup itself failed, check repository access and storage
+   connectivity.
+3. Compare the run time and snapshot ID with the source's **Snapshots**.
+   If a save was interrupted, verify whether it produced a snapshot
+   before starting another backup. A delayed storage listing can omit
+   snapshots. Verify the contents by restoring to a separate location
+   when in doubt.
+4. After the block clears, use **Back up now** for a fresh collection
+   if needed. A failed run without a snapshot marks a missed collection.
+   A later backup or software update cannot recreate that point in time.
+   Keep the historical result. Check all enabled sources and system jobs
+   if the heartbeat remains silent. It resumes automatically when all
+   health conditions clear.
+
 ### Slack
 
 Once per installation, someone who may add apps to the Slack workspace:
@@ -525,7 +552,8 @@ start. With the new Compose files, both processes have a minute to stop.
 An orderly stop queues interrupted runs again, including manual backups.
 Agents resend from the beginning. Large downloads can resume at the last
 saved part. After a crash, scheduled runs retry once and other interrupted
-runs fail ([restart behavior](architecture.md#restarts-and-deploys)).
+runs fail. A save with an uncertain result needs [verification](#a-repository-lock-blocked-a-backup) before replay
+([restart behavior](architecture.md#restarts-and-deploys)).
 
 ### Upgrading an existing installation
 

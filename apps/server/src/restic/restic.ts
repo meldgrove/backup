@@ -1,5 +1,4 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { once } from "node:events";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import type { Readable } from "node:stream";
@@ -165,8 +164,12 @@ function collectOutput(child: ChildProcessWithoutNullStreams, options: RunOption
     }
   });
   const done = new Promise<RunResult>((resolve, reject) => {
-    child.once("error", reject);
+    let failure: Error | undefined;
+    child.once("error", (error) => {
+      failure = error;
+    });
     child.once("close", (code) => {
+      if (failure) return reject(failure);
       if (options.onLine && partial.trim()) options.onLine(partial);
       if (options.onErrorLine && partialError.trim()) options.onErrorLine(partialError);
       resolve({ code, stdout, stderr });
@@ -300,6 +303,7 @@ function backupReader(onRead?: (file: string) => void) {
         errors.push(redact(`${item}${text}`).slice(0, 500));
       }
     },
+    hasSnapshot: () => Boolean(summary?.snapshot_id),
     result(code: number | null, stderr: string): BackupResult {
       if ((code === 0 || code === EXIT.incomplete) && summary?.snapshot_id) {
         return {
@@ -319,7 +323,7 @@ function backupReader(onRead?: (file: string) => void) {
   };
 }
 
-const backupArgs = (tag: string) => [
+const backupArgs = (tag: string, lockWait = "30m") => [
   "backup",
   "--json",
   "--host",
@@ -328,7 +332,7 @@ const backupArgs = (tag: string) => [
   tag,
   // Another backup or the upkeep may hold the repository for a while.
   "--retry-lock",
-  "30m",
+  lockWait,
 ];
 
 /**
@@ -432,9 +436,57 @@ export type StreamBackup = {
   write(chunk: Buffer): Promise<void>;
   finish(): Promise<BackupResult>;
   abort(): void;
-  /** Settles when restic ended, however it ended. */
+  /** Also observed by the upload session, even while the agent is preparing its first part. */
+  result: Promise<BackupResult>;
   ended: Promise<void>;
 };
+
+export const REPOSITORY_LOCKED = "The backup repository is locked. Check for an active restic operation.";
+
+/** Do not include stderr, item names or lock owner information in run history or alerts. */
+export function resticFailure(code: number | null): string {
+  switch (code) {
+    case EXIT.locked:
+      return REPOSITORY_LOCKED;
+    case EXIT.wrongPassword:
+      return "The repository password was rejected";
+    case EXIT.noRepository:
+      return "The backup repository was not found";
+    case 126:
+    case 127:
+      return "restic could not start";
+    case EXIT.interrupted:
+      return "The backup was stopped";
+    case null:
+      return "restic stopped unexpectedly";
+    default:
+      return `The backup failed: restic exited with ${code}`;
+  }
+}
+
+/** If web crashes, closing its pipe alone looks like a valid EOF to restic.
+ * In the Linux image, tie the child to its parent before it can read a byte.
+ * Check the parent again after arming the signal to cover a crash during exec.
+ * All arguments are positional, never interpolated into the command. */
+function spawnStream(repository: Repository, args: string[]) {
+  if (process.platform !== "linux") return spawnRestic(repository, args);
+  return spawn(
+    "setpriv",
+    [
+      "--pdeathsig",
+      "KILL",
+      "--",
+      "sh",
+      "-c",
+      'test "$PPID" = "$1" || exit 130; shift; exec "$@"',
+      "sh",
+      String(process.pid),
+      config().RESTIC_BINARY,
+      ...args,
+    ],
+    { env: resticEnv(repository), stdio: ["pipe", "pipe", "pipe"] },
+  );
+}
 
 export async function startStreamBackup(
   repository: Repository,
@@ -442,56 +494,106 @@ export async function startStreamBackup(
 ): Promise<StreamBackup> {
   await mkdir(cacheDir(), { recursive: true });
   const reader = backupReader();
-  const child = spawnRestic(repository, [
-    ...backupArgs(options.tag),
+  const child = spawnStream(repository, [
+    ...backupArgs(options.tag, "10s"),
     "--stdin",
     "--stdin-filename",
     options.filename,
   ]);
-  const output = collectOutput(child, { onLine: reader.onLine, collect: false });
-  let failure: Error | null = null;
-  child.stdin.on("error", (error) => {
-    failure = error;
+  let finishing = false;
+  let stopped = false;
+  let broken = false;
+  let closed = false;
+  let reap: NodeJS.Timeout | undefined;
+  let wakeWriter: (() => void) | undefined;
+
+  function abort() {
+    if (stopped || closed) return;
+    stopped = true;
+    // EOF commits a snapshot. Interrupt first, even when a write is blocked.
+    child.once("exit", () => child.stdin.destroy());
+    stop(child, 2_000);
+  }
+
+  function pipeFailed() {
+    if (broken || closed) return;
+    broken = true;
+    // EPIPE often arrives before exit 11. Give the child time to report its
+    // real status, then interrupt it and escalate to SIGKILL if necessary.
+    reap = setTimeout(abort, 2_000);
+    reap.unref();
+    wakeWriter?.();
+  }
+  child.stdin.on("error", pipeFailed);
+  child.stdin.on("close", () => {
+    if (!finishing && !stopped) pipeFailed();
   });
-  const exited = output.then(
-    (result) => {
-      if (result.code !== 0) failure ??= new Error("restic stopped");
-      return result;
+
+  const result = collectOutput(child, { onLine: reader.onLine, collect: false }).then(
+    ({ code }) => {
+      if (code === EXIT.incomplete) {
+        throw new ResticError(
+          "restic reported an incomplete archive. Check snapshots before retrying.",
+          code,
+        );
+      }
+      if (reader.hasSnapshot() && code !== EXIT.ok) {
+        throw new ResticError("An unexpected snapshot was reported. Check snapshots before retrying.", null);
+      }
+      if (broken && (code === null || code === EXIT.interrupted || code === EXIT.ok)) {
+        throw new ResticError("The connection to restic broke during the upload", code);
+      }
+      if (code !== EXIT.ok) throw new ResticError(resticFailure(code), code);
+      if (!finishing || !reader.hasSnapshot())
+        throw new ResticError("restic did not confirm the snapshot", code);
+      return reader.result(code, "");
     },
-    (error: unknown) => {
-      failure ??= error as Error;
-      return null;
+    () => {
+      throw new ResticError("restic could not start", null);
     },
   );
-  const fail = async (): Promise<never> => {
-    const result = await exited;
-    throw new ResticError(
-      `The backup failed: ${result ? errorLine(result.stderr, `restic exited with ${result.code}`) : "restic could not start"}`,
-      result?.code ?? null,
-    );
-  };
+  function ended() {
+    closed = true;
+    clearTimeout(reap);
+    wakeWriter?.();
+  }
+  const done = result.then(ended, ended);
   return {
+    result,
+    ended: done,
     async write(chunk) {
-      if (failure || child.exitCode !== null) return fail();
-      if (!child.stdin.write(chunk)) {
-        await Promise.race([once(child.stdin, "drain"), exited]);
-        if (failure || child.exitCode !== null) return fail();
+      if (finishing) throw new ResticError("The upload has already ended", null);
+      if (!broken && !closed && !stopped && child.exitCode === null) {
+        // Only one outstanding part. Its callback waits for the entire write,
+        // including backpressure. Close/error also wake it without leaking
+        // a listener or a promise reaction per part on a long stream.
+        await new Promise<void>((resolve) => {
+          wakeWriter = resolve;
+          try {
+            child.stdin.write(chunk, (error) => {
+              if (error) pipeFailed();
+              resolve();
+            });
+          } catch {
+            pipeFailed();
+          }
+        });
+        wakeWriter = undefined;
       }
+      if (broken || closed || stopped || child.exitCode !== null) await result;
     },
-    async finish() {
-      child.stdin.end();
-      const result = await exited;
-      if (!result) return fail();
-      return reader.result(result.code, result.stderr);
+    finish() {
+      if (!finishing && !stopped && !closed && !broken) {
+        finishing = true;
+        try {
+          child.stdin.end();
+        } catch {
+          pipeFailed();
+        }
+      }
+      return result;
     },
-    abort() {
-      // Never close restic's input first: at the end of its input, restic saves
-      // what it read as a snapshot. Interrupt it (it cannot react while it
-      // waits for input, so kill it soon), and close the input once it ended.
-      child.once("exit", () => child.stdin.destroy());
-      stop(child, 2_000);
-    },
-    ended: exited.then(() => undefined),
+    abort,
   };
 }
 

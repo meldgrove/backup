@@ -9,7 +9,9 @@ the setup and the checks.
 Requirements: Node.js 26, Docker with Compose, and
 [restic](https://restic.net) 0.19, [rclone](https://rclone.org) and git on
 the `PATH` (the integration tests and the Google Drive and S3 bucket sources
-use rclone; the GitHub source and its unit tests use git).
+use rclone; the GitHub source and its unit tests use git). On Linux,
+agent uploads also use `setpriv` from util-linux to stop restic if the
+server crashes. The Docker image includes it.
 
 ```sh
 docker compose -f compose.dev.yaml up -d

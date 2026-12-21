@@ -18,6 +18,7 @@ import { decryptSecret, encryptSecret, secretHint } from "../core/crypto";
 import { readSetting, readSettingForUpdate, updateSetting, writeSetting } from "../core/settings";
 import { audit } from "../core/audit";
 import { isOperator, type Actor } from "../auth/principal";
+import { lockProblem } from "../runs/agent-policy";
 import { latestRun } from "../runs/service";
 import { sourceProblem } from "../sources/schedule";
 import { listSourceRows, sourceViews, type SourceRow } from "../sources/service";
@@ -272,7 +273,32 @@ export async function checkAlerts(db: Db, now = new Date()) {
   const settings = await stored(db);
   const rows = await listSourceRows(db);
   const views = await sourceViews(db, rows, now);
-  let healthy = true;
+  // All agents write to one repository. A pending retry still counts as
+  // blocked, and an earlier failure remains visible until an actual save.
+  const blocked = views.filter(
+    (view) =>
+      view.enabled &&
+      (lockProblem(view.lastRun?.error ?? null) || lockProblem(view.lastFinishedRun?.error ?? null)),
+  );
+  let healthy = blocked.length === 0;
+  const lockKey = "repository_lock_alert";
+  const previous = await readSetting<SourceAlert>(db, lockKey);
+  const critical = blocked.some((view) => view.monitoring?.severity === "critical");
+  const lockAlert = await deliverAlert(db, settings, now, {
+    previous,
+    critical,
+    problem: blocked.length ? "failed" : null,
+    mail: blocked.length
+      ? {
+          subject: "Backup repository locked",
+          text: `A repository lock blocked app backups. Check for an active restic operation. Review missed collections in Runs.\n\n${config().APP_URL}/runs`,
+        }
+      : {
+          subject: "Repository lock alert cleared",
+          text: "No enabled app currently reports a blocked backup. Check Runs for missed collections.",
+        },
+  });
+  if (lockAlert) await writeSetting(db, lockKey, lockAlert);
   for (const view of views) {
     const row = rows.find((item) => item.id === view.id)!;
     // Use the same finished run for both the decision and the message, even during a retry.
@@ -337,6 +363,9 @@ export async function checkAlerts(db: Db, now = new Date()) {
         .set({ preparation: { ...row.preparation, pending: null } })
         .where(and(eq(sources.id, row.id), eq(sources.preparation, row.preparation)));
     }
+    // The shared lock notice already reports this specific failure. Other
+    // problems (including a failure predating a pending retry) stay independent.
+    if (problem === "failed" && lockProblem(view.lastFinishedRun?.error ?? null)) continue;
     if (problem || ["ok", "warning"].includes(view.status)) {
       const detail =
         problem === "failed"
@@ -408,46 +437,73 @@ async function sendSafely(db: Db, mail: Mail): Promise<boolean> {
 const REMINDER_MS = 15 * 60_000;
 
 /** Each problem has its own recovery. Retry failed channels without repeating successful ones. */
-function sourceNotifier(db: Db, row: SourceRow, settings: StoredNotifications, now: Date) {
-  const critical = row.monitoring?.severity === "critical";
+async function deliverAlert(
+  db: Db,
+  settings: StoredNotifications,
+  now: Date,
+  options: {
+    critical: boolean;
+    problem: SourceAlert["problem"];
+    previous?: SourceAlert | null;
+    legacy?: string | null;
+    mail: Mail;
+    sourceId?: string;
+    check?: Check;
+  },
+): Promise<SourceAlert | undefined> {
+  const { critical, problem, previous, legacy } = options;
+  const mail = { ...options.mail, subject: `${critical ? "[Critical] " : ""}${options.mail.subject}` };
   const at = now.toISOString();
   const channels = {
     email: settings.email.enabled,
     slack: Boolean(settings.slackId && config().SLACK_BOT_TOKEN),
   };
+  if (!problem && !previous && !legacy) return;
+  if (legacy && legacy === problem && !critical) return;
+  const same = previous?.problem === problem;
+  async function deliver(channel: "email" | "slack"): Promise<SourceAlert["email"]> {
+    const last = previous?.[channel];
+    const off = { status: "off" as const, at, sent: false };
+    if (!problem && same && last && last.status !== "failed") return last;
+    if (!problem && (!settings.notifyRecovery || (!same && !last?.sent && !legacy))) return off;
+    if (same && last?.status === "sent") {
+      const reminder = critical && problem && now.getTime() - Date.parse(last.at) >= REMINDER_MS;
+      if (!reminder) return last;
+    }
+    if (!channels[channel])
+      return same && last?.status === "off" ? last : { ...off, sent: Boolean(same && last?.sent) };
+    try {
+      const sent = await (channel === "email" ? sendMail : sendSlack)(db, mail);
+      return sent ? { status: "sent", at, sent: true } : off;
+    } catch {
+      logger.warn({ sourceId: options.sourceId, channel, check: options.check }, "source alert not sent");
+      return { status: "failed", at, sent: Boolean(same && last?.sent) };
+    }
+  }
+  const [email, slack] = await Promise.all([deliver("email"), deliver("slack")]);
+  if (same && email === previous.email && slack === previous.slack) return;
+  return { problem, email, slack };
+}
+
+function sourceNotifier(db: Db, row: SourceRow, settings: StoredNotifications, now: Date) {
+  const critical = row.monitoring?.severity === "critical";
   return async (check: Check, problem: SourceAlert["problem"], message: Mail) => {
     const previous = row.deliveries?.[check];
     const legacy = check === "backup" && !previous ? row.alertState : null;
-    if (!problem && !previous && !legacy) return;
-    if (legacy && legacy === problem && !critical) return;
-    const same = previous?.problem === problem;
-    const mail = {
-      subject: `${critical ? "[Critical] " : ""}${message.subject}: ${row.name}`,
-      text: `${message.text}\n\nSource: ${config().APP_URL}/sources/${row.id}`,
-    };
-    async function deliver(channel: "email" | "slack"): Promise<SourceAlert["email"]> {
-      const last = previous?.[channel];
-      const off = { status: "off" as const, at, sent: false };
-      if (!problem && same && last && last.status !== "failed") return last;
-      if (!problem && (!settings.notifyRecovery || (!same && !last?.sent && !legacy))) return off;
-      if (same && last?.status === "sent") {
-        const reminder = critical && problem && now.getTime() - Date.parse(last.at) >= REMINDER_MS;
-        if (!reminder) return last;
-      }
-      if (!channels[channel])
-        return same && last?.status === "off" ? last : { ...off, sent: Boolean(same && last?.sent) };
-      try {
-        const sent = await (channel === "email" ? sendMail : sendSlack)(db, mail);
-        return sent ? { status: "sent", at, sent: true } : off;
-      } catch {
-        logger.warn({ sourceId: row.id, channel, check }, "source alert not sent");
-        return { status: "failed", at, sent: Boolean(same && last?.sent) };
-      }
-    }
-    const [email, slack] = await Promise.all([deliver("email"), deliver("slack")]);
-    if (same && email === previous.email && slack === previous.slack) return;
-    const alert = { problem, email, slack };
-    const sent = email.sent || slack.sent;
+    const alert = await deliverAlert(db, settings, now, {
+      critical,
+      problem,
+      previous,
+      legacy,
+      sourceId: row.id,
+      check,
+      mail: {
+        subject: `${message.subject}: ${row.name}`,
+        text: `${message.text}\n\nSource: ${config().APP_URL}/sources/${row.id}`,
+      },
+    });
+    if (!alert) return;
+    const sent = alert.email.sent || alert.slack.sent;
     await db
       .update(sources)
       .set({

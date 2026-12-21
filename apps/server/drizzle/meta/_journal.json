@@ -36,6 +36,13 @@
       "when": 1797756502630,
       "tag": "0004_source_monitoring",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797823241341,
+      "tag": "0005_agent_lock_retry",
+      "breakpoints": true
     }
   ]
 }

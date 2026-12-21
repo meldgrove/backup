@@ -307,10 +307,11 @@ describe("the agent protocol, with restic and S3", () => {
 
       // The agent asks again and sends the whole stream once more.
       const again = (await request("POST", "/api/agent/v1/poll", { token: source.token, body: report })).body;
-      expect(again.job).toEqual({ id: jobId, partBytes: PART });
+      expect(again.job.id).not.toBe(jobId);
+      expect(again.job.partBytes).toBe(PART);
       const data = stream(PART + 10);
-      const parts = await upload(source.token, jobId, data);
-      const complete = await request("POST", `/api/agent/v1/jobs/${jobId}/complete`, {
+      const parts = await upload(source.token, again.job.id, data);
+      const complete = await request("POST", `/api/agent/v1/jobs/${again.job.id}/complete`, {
         token: source.token,
         body: { parts, bytes: data.length, sha256: sha(data), warnings: [] },
       });
@@ -332,7 +333,7 @@ describe("the agent protocol, with restic and S3", () => {
       resetStoppingForTests();
       expect(await runOf(jobId)).toMatchObject({ status: "queued", trigger: "schedule" });
       const again = (await request("POST", "/api/agent/v1/poll", { token: source.token, body: report })).body;
-      expect(again.job.id).toBe(jobId);
+      expect(again.job.id).not.toBe(jobId);
       await abortAllUploads();
       resetStoppingForTests();
       const twice = await runOf(jobId);
@@ -361,7 +362,7 @@ describe("the agent protocol, with restic and S3", () => {
       // The agent restarted during the upload (it asks again with the upload open), twice: the
       // backup may be what ends the agent (out of memory), so the second time ends it.
       const retry = (await request("POST", "/api/agent/v1/poll", { token: source.token, body: report })).body;
-      expect(retry.job.id).toBe(jobId);
+      expect(retry.job.id).not.toBe(jobId);
       expect(await runOf(jobId)).toMatchObject({ status: "running", trigger: "retry" });
       const restarted = await request("POST", "/api/agent/v1/poll", { token: source.token, body: report });
       expect(restarted.body.job).toBeNull();
@@ -390,7 +391,8 @@ describe("the agent protocol, with restic and S3", () => {
       await upload(source.token, jobId, stream(PART));
       // The agent restarted and asks for work while its upload is still open.
       const poll = await request("POST", "/api/agent/v1/poll", { token: source.token, body: report });
-      expect(poll.body.job).toEqual({ id: jobId, partBytes: PART });
+      expect(poll.body.job.id).not.toBe(jobId);
+      expect(poll.body.job.partBytes).toBe(PART);
       const run = await runOf(jobId);
       expect(run).toMatchObject({ status: "running", trigger: "retry" });
       expect(run.log.join("\n")).toMatch(/The agent restarted during the upload; queued again/);
@@ -406,12 +408,13 @@ describe("the agent protocol, with restic and S3", () => {
       await new Promise((resolve) => setTimeout(resolve, 5));
       // ...while the agent asks again and gets the same run as a retry.
       const poll = await request("POST", "/api/agent/v1/poll", { token: source.token, body: report });
-      expect(poll.body.job).toEqual({ id: jobId, partBytes: PART });
+      expect(poll.body.job.id).not.toBe(jobId);
+      expect(poll.body.job.partBytes).toBe(PART);
       await failJob(getDb(), await getSourceRow(getDb(), source.id), jobId, "pg_dump failed", arrived);
       expect(await runOf(jobId)).toMatchObject({ status: "running", trigger: "retry" });
       const data = stream(PART + 10);
-      const parts = await upload(source.token, jobId, data);
-      const complete = await request("POST", `/api/agent/v1/jobs/${jobId}/complete`, {
+      const parts = await upload(source.token, poll.body.job.id, data);
+      const complete = await request("POST", `/api/agent/v1/jobs/${poll.body.job.id}/complete`, {
         token: source.token,
         body: { parts, bytes: data.length, sha256: sha(data), warnings: [] },
       });
@@ -449,8 +452,9 @@ describe("the agent protocol, with restic and S3", () => {
       const admin = await createUser({ isSuperadmin: true });
       const { source, jobId } = await scheduledJob(admin.id);
       await upload(source.token, jobId, stream(PART));
+      let current = jobId;
       for (const update of [1, 2]) {
-        const fail = await request("POST", `/api/agent/v1/jobs/${jobId}/fail`, {
+        const fail = await request("POST", `/api/agent/v1/jobs/${current}/fail`, {
           token: source.token,
           body: { message: "The agent was stopped" },
         });
@@ -463,7 +467,8 @@ describe("the agent protocol, with restic and S3", () => {
         );
         expect(requeued).toHaveLength(update);
         const poll = await request("POST", "/api/agent/v1/poll", { token: source.token, body: report });
-        expect(poll.body.job.id).toBe(jobId);
+        expect(poll.body.job.id).not.toBe(current);
+        current = poll.body.job.id;
       }
       await abortAllUploads();
       resetStoppingForTests();
@@ -487,7 +492,7 @@ describe("the agent protocol, with restic and S3", () => {
       await failOrphanedUploads(getDb());
       expect(await runOf(orphan!.id)).toMatchObject({ status: "queued", trigger: "retry", upload: null });
       const poll = await request("POST", "/api/agent/v1/poll", { token: source.token, body: report });
-      expect(poll.body.job.id).toBe(orphan!.id);
+      expect(poll.body.job.id).not.toBe(orphan!.id);
       await abortAllUploads();
       resetStoppingForTests();
     });

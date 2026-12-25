@@ -47,6 +47,11 @@ runs a preparation script.
   tomorrow's deadline. A skipped deadline moves forward by the clock
   change (02:25 becomes 03:25 for a one-hour jump). A repeated deadline
   counts once, at its first occurrence.
+- **Lasting warnings** need no setting. When every backup of a source had
+  the same warning for a week, Backup sends one alert, for example when a
+  mailbox stays refused. Critical sources get no reminders for it either,
+  and the heartbeat goes on. Another kind of warning alerts on its own
+  after a week.
 - **Critical alerts** repeat every 15 minutes until recovery. Normal
   alerts go out once per problem. The source page shows the latest
   attempt for each channel. Sent means Slack or the mail server accepted

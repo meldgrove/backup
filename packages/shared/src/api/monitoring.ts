@@ -50,7 +50,7 @@ export const preparationSchema = z.object({
 });
 export type Preparation = z.infer<typeof preparationSchema>;
 
-export const checks = ["availability", "sampling", "preparation", "backup"] as const;
+export const checks = ["availability", "sampling", "preparation", "backup", "warnings"] as const;
 export type Check = (typeof checks)[number];
 const deliverySchema = z.object({
   at: z.string(),
@@ -59,7 +59,9 @@ const deliverySchema = z.object({
   sent: z.boolean(),
 });
 export const alertSchema = z.object({
-  problem: z.enum(["unavailable", "failed", "overdue"]).nullable(),
+  problem: z.enum(["unavailable", "failed", "overdue", "lasting"]).nullable(),
+  /** The kinds of warning a `lasting` alert told about. */
+  about: z.array(z.string()).optional(),
   email: deliverySchema,
   slack: deliverySchema,
 });

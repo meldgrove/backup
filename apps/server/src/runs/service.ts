@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, lt, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, max, sql, type SQL } from "drizzle-orm";
 import type { Run, RunDetail, RunKind, RunStats, RunStatus } from "@backup/shared/api/runs";
 import type { DbOrTx } from "../db/client";
 import { runs, sources } from "../db/schema";
@@ -238,6 +238,38 @@ export async function latestRun(
     : eq(runs.kind, kind);
   const [row] = await selectRuns(db).where(where).orderBy(desc(runs.queuedAt)).limit(1);
   return row ? runView(row.run, row.sourceName, row.sourceKind) : null;
+}
+
+/** A warning without its counts, which change from run to run ("1 mailbox could", "2 mailboxes could"); names keep their digits. */
+export const warningKind = (warning: string) =>
+  warning.replace(/(?<!\S)\d+ [^:;]*? could\b/g, "# could").replace(/(?<!\S)\d+(?!\S)/g, "#");
+
+/**
+ * The kinds of warning that every backup of a source had for about a week;
+ * failed runs do not count. Six days: seven nights in a row, or two weekly
+ * backups, also across a clock change.
+ */
+export async function lastingWarnings(db: DbOrTx, sourceId: string): Promise<string[]> {
+  const done = and(
+    eq(runs.sourceId, sourceId),
+    eq(runs.kind, "backup"),
+    inArray(runs.status, ["succeeded", "warning"]),
+  );
+  const newest = db
+    .select({ at: max(runs.queuedAt) })
+    .from(runs)
+    .where(done);
+  const weekAgo = db
+    .select({ at: max(runs.queuedAt) })
+    .from(runs)
+    .where(and(done, sql`${runs.queuedAt} <= (${newest}) - interval '6 days'`));
+  // Without a run that old, the comparison is null and no row matches.
+  const rows = await db
+    .select({ warnings: runs.warnings })
+    .from(runs)
+    .where(and(done, sql`${runs.queuedAt} >= (${weekAgo})`));
+  const [first, ...others] = rows.map((row) => new Set(row.warnings.map(warningKind)));
+  return [...(first ?? [])].filter((kind) => others.every((kinds) => kinds.has(kind)));
 }
 
 /** Deletes finished runs older than RUN_HISTORY_DAYS; the newest run of each source always stays. */

@@ -19,7 +19,7 @@ import { readSetting, readSettingForUpdate, updateSetting, writeSetting } from "
 import { audit } from "../core/audit";
 import { isOperator, type Actor } from "../auth/principal";
 import { lockProblem } from "../runs/agent-policy";
-import { latestRun } from "../runs/service";
+import { lastingWarnings, latestRun, warningKind } from "../runs/service";
 import { sourceProblem } from "../sources/schedule";
 import { listSourceRows, sourceViews, type SourceRow } from "../sources/service";
 import { readTarget } from "../target/target";
@@ -363,6 +363,29 @@ export async function checkAlerts(db: Db, now = new Date()) {
         .set({ preparation: { ...row.preparation, pending: null } })
         .where(and(eq(sources.id, row.id), eq(sources.preparation, row.preparation)));
     }
+    // A failed run has its own alert and says nothing about the warnings before it.
+    if (view.lastFinishedRun && view.lastFinishedRun.status !== "failed") {
+      const { warnings } = view.lastFinishedRun;
+      const kinds = warnings.map(warningKind);
+      const told = (row.deliveries?.warnings?.about ?? []).filter((kind) => kinds.includes(kind));
+      const lasting = warnings.length ? await lastingWarnings(db, row.id) : [];
+      const about = [...new Set([...told, ...lasting])];
+      const shown = warnings.filter((warning) => about.includes(warningKind(warning)));
+      await alert(
+        "warnings",
+        about.length ? "lasting" : null,
+        about.length
+          ? {
+              subject: "Backup incomplete for a week",
+              text: `Every backup of ${view.name} in the past week ended with these warnings. Newer versions of the affected items may be missing from the backup.\n\n${shown.map((warning) => `- ${warning}`).join("\n")}`,
+            }
+          : {
+              subject: "Lasting warnings gone",
+              text: `The last backup of ${view.name} no longer has the warnings reported earlier.`,
+            },
+        about,
+      );
+    }
     // The shared lock notice already reports this specific failure. Other
     // problems (including a failure predating a pending retry) stay independent.
     if (problem === "failed" && lockProblem(view.lastFinishedRun?.error ?? null)) continue;
@@ -445,13 +468,15 @@ async function deliverAlert(
     critical: boolean;
     problem: SourceAlert["problem"];
     previous?: SourceAlert | null;
+    /** What a `lasting` problem is about: something new makes it a new problem. */
+    about?: string[];
     legacy?: string | null;
     mail: Mail;
     sourceId?: string;
     check?: Check;
   },
 ): Promise<SourceAlert | undefined> {
-  const { critical, problem, previous, legacy } = options;
+  const { critical, problem, previous, about, legacy } = options;
   const mail = { ...options.mail, subject: `${critical ? "[Critical] " : ""}${options.mail.subject}` };
   const at = now.toISOString();
   const channels = {
@@ -460,7 +485,8 @@ async function deliverAlert(
   };
   if (!problem && !previous && !legacy) return;
   if (legacy && legacy === problem && !critical) return;
-  const same = previous?.problem === problem;
+  const ongoing = previous?.problem === problem;
+  const same = ongoing && (about ?? []).every((item) => previous.about?.includes(item));
   async function deliver(channel: "email" | "slack"): Promise<SourceAlert["email"]> {
     const last = previous?.[channel];
     const off = { status: "off" as const, at, sent: false };
@@ -471,29 +497,33 @@ async function deliverAlert(
       if (!reminder) return last;
     }
     if (!channels[channel])
-      return same && last?.status === "off" ? last : { ...off, sent: Boolean(same && last?.sent) };
+      return same && last?.status === "off" ? last : { ...off, sent: Boolean(ongoing && last?.sent) };
     try {
       const sent = await (channel === "email" ? sendMail : sendSlack)(db, mail);
       return sent ? { status: "sent", at, sent: true } : off;
     } catch {
       logger.warn({ sourceId: options.sourceId, channel, check: options.check }, "source alert not sent");
-      return { status: "failed", at, sent: Boolean(same && last?.sent) };
+      return { status: "failed", at, sent: Boolean(ongoing && last?.sent) };
     }
   }
   const [email, slack] = await Promise.all([deliver("email"), deliver("slack")]);
-  if (same && email === previous.email && slack === previous.slack) return;
-  return { problem, email, slack };
+  // A kind that is gone is dropped from the record: back for a week, it alerts again.
+  const unchanged = (about?.length ?? 0) === (previous?.about?.length ?? 0);
+  if (same && unchanged && email === previous.email && slack === previous.slack) return;
+  return { problem, ...(about?.length ? { about } : {}), email, slack };
 }
 
 function sourceNotifier(db: Db, row: SourceRow, settings: StoredNotifications, now: Date) {
-  const critical = row.monitoring?.severity === "critical";
-  return async (check: Check, problem: SourceAlert["problem"], message: Mail) => {
+  return async (check: Check, problem: SourceAlert["problem"], message: Mail, about?: string[]) => {
+    // Lasting warnings can stay for good: one alert, no reminders.
+    const critical = check !== "warnings" && row.monitoring?.severity === "critical";
     const previous = row.deliveries?.[check];
     const legacy = check === "backup" && !previous ? row.alertState : null;
     const alert = await deliverAlert(db, settings, now, {
       critical,
       problem,
       previous,
+      about,
       legacy,
       sourceId: row.id,
       check,

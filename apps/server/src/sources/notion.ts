@@ -931,6 +931,13 @@ export function notionOutline(
       await options.log(
         `${listed} pages (${changed} changed, ${unreadable} unreadable), ${databases} databases`,
       );
+      const keepsPage = [...before.keys()].some((id) => unknown.has(`pages/${id}`));
+      if (listed === 0 && !keepsPage && before.size > 0) {
+        // Saved as the newest snapshot, an empty copy would outlive the full ones.
+        throw new NotionError(
+          "Notion shares no pages with the integration any more: connect it to the pages to back up again",
+        );
+      }
       if (index.size === 0) {
         warnings.push("Notion shares no pages with the integration: connect it to the pages to back up");
       }

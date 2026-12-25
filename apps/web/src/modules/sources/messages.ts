@@ -18,6 +18,7 @@ export const messages = defineMessages({
     sampling: "Service checks",
     preparation: "Preparation",
     backup: "Collection",
+    warnings: "Lasting warnings",
     unavailable: "Unavailable",
     responding: "Available",
     checking: "Checking",

@@ -425,6 +425,10 @@ for email and Slack and repeats the notice if any affected source is
 critical. Other backup problems, service checks and preparation alerts
 remain independent. A pending lock retry suppresses the heartbeat.
 
+A source whose backups all had the same kind of warning (the text
+without its counts) for about a week gets one alert. The alert's record
+holds the kinds it told about, so only a new kind sends another one.
+
 [Preparation reports](sources.md#report-preparation) use a dedicated
 token stored as a SHA-256 hash. Reports lock the source row and match
 the current run ID. They never create or settle backup runs. The agent

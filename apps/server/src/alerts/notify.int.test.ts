@@ -449,6 +449,89 @@ describe("alerts", () => {
     expect((await mails()).map((mail) => mail.Subject)).toContain("[Backup] Backup back to normal: Helpdesk");
   });
 
+  it("alerts once when every backup of a week had the same warning, and again for another kind", async () => {
+    process.env.SLACK_BOT_TOKEN = SLACK_TOKEN;
+    resetConfigForTests();
+    const posted = fakeSlack(() => ({ ok: true }));
+    const admin = await createUser({ isSuperadmin: true });
+    await request("PUT", "/api/v1/notifications", {
+      userId: admin.id,
+      body: { email: { ...email, enabled: false }, slackId: "C0123456789", notifyRecovery: true },
+    });
+    const db = getDb();
+    const start = Date.now();
+    const at = (night: number) => new Date(start + night * 24 * 3_600_000);
+    const [source] = await db
+      .insert(sources)
+      .values({
+        kind: "gmail",
+        name: "Mail",
+        schedule: { type: "daily", time: "02:00" },
+        retention: DEFAULT_RETENTION,
+        monitoring: { severity: "critical", healthUrl: null, preparationBy: null },
+      })
+      .returning();
+    /** One night's backup and the alert checks after it: the subjects posted. */
+    async function night(number: number, warnings: string[], error: string | null = null) {
+      const before = posted.length;
+      await db.insert(runs).values({
+        kind: "backup",
+        sourceId: source!.id,
+        trigger: "schedule",
+        status: error ? "failed" : warnings.length ? "warning" : "succeeded",
+        warnings,
+        error,
+        queuedAt: at(number),
+        finishedAt: at(number),
+      });
+      if (!error)
+        await db
+          .update(sources)
+          .set({ lastSuccessAt: at(number) })
+          .where(eq(sources.id, source!.id));
+      await checkAlerts(db, at(number));
+      await checkAlerts(db, new Date(at(number).getTime() + 3_600_000));
+      return posted.slice(before).map((message) => message.text);
+    }
+    const names = "3 item(s) skipped: names the copy cannot hold";
+    for (let number = 0; number < 6; number += 1) {
+      // One refused mailbox, then two: the same kind of warning.
+      const mailboxes = number % 2 ? "2 mailboxes could" : "1 mailbox could";
+      expect(await night(number, [`${mailboxes} not be listed`])).toEqual([]);
+    }
+    const first = await night(6, ["1 mailbox could not be listed", names]);
+    expect(first).toHaveLength(1);
+    expect(first[0]).toContain("Backup incomplete for a week: Mail");
+    expect(first[0]).toContain("- 1 mailbox could not be listed");
+    expect(first[0]).not.toContain(names);
+
+    // Another kind alerts after its own week. A failed night has its own alert.
+    for (let number = 7; number < 12; number += 1) {
+      if (number === 9) continue;
+      expect(await night(number, ["1 mailbox could not be listed", names])).toEqual([]);
+    }
+    const second = await night(12, ["1 mailbox could not be listed", names]);
+    expect(second).toHaveLength(1);
+    expect(second[0]).toContain(names);
+
+    const failed = await night(13, [], "The mail server is down");
+    expect(failed.join()).toContain("Backup failed: Mail");
+    expect(failed.join()).not.toContain("warnings");
+    expect((await night(14, ["1 mailbox could not be listed", names])).join()).not.toContain("incomplete");
+
+    // A kind that went away alerts again once it was back for a week.
+    expect(await night(15, ["1 mailbox could not be listed"])).toEqual([]);
+    for (let number = 16; number < 22; number += 1) {
+      expect(await night(number, ["1 mailbox could not be listed", names])).toEqual([]);
+    }
+    expect((await night(22, ["1 mailbox could not be listed", names])).join()).toContain(names);
+
+    const clean = await night(23, []);
+    expect(clean).toHaveLength(1);
+    expect(clean[0]).toContain("Lasting warnings gone: Mail");
+    expect(await night(24, [names])).toEqual([]);
+  });
+
   it("shows the mail server's answer to a failed test, without the login", async () => {
     const admin = await createUser({ isSuperadmin: true });
     const login = { username: "backup@example.org", password: "wrong-smtp-pass" };

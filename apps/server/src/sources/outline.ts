@@ -736,6 +736,11 @@ async function backupThroughOutline(options: BackupOptions): Promise<OutlineResu
   }
 
   if (manifest.partials) await forgetPartials(sourceId, repository, manifest, log, signal);
+  if (failedCount > 0 && entries.size === 0) {
+    // Not one file is saved (a key that may only list, a full disk): that is no backup.
+    for (const error of errors.slice(0, 20)) await log(error);
+    throw new Error(`None of ${failedCount} file(s) could be downloaded; see the run's log`);
+  }
   if (failedCount > 0) {
     warnings.push(
       `${failedCount} file(s) could not be downloaded; the snapshot holds their earlier version, if any`,

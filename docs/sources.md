@@ -15,6 +15,9 @@ error or the first five warnings. **View run** opens the full list and log.
 A queued, running or cancelled retry leaves the previous result visible.
 A successful backup clears it.
 
+Files that cannot be downloaded end a run with a warning, as long as the
+snapshot holds any file. When not one could be saved, the run fails.
+
 ## Monitoring and alerts
 
 Edit any source to enable the checks independently. Both are off by
@@ -594,7 +597,8 @@ copy, Backup tries the original block and keeps the copy's reference in
 `page.json`.
 
 When Notion refuses the secret or its search fails, the run fails and saves
-nothing. A page that cannot be read completely (any of its blocks) is listed
+nothing. It also fails when the integration no longer sees any page although
+the last snapshot holds some. A page that cannot be read completely (any of its blocks) is listed
 in the run's log, the run ends with a warning, and the snapshot holds the
 page's earlier version, if there is one; the next run tries again. So does a
 database whose rows cannot all be listed: Notion lists at most 10,000 rows

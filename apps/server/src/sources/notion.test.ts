@@ -908,6 +908,19 @@ describe("the Notion source", () => {
     ]);
   });
 
+  it("fails when the integration no longer sees any page it has saved", async () => {
+    const fake = fakeNotion();
+    const first = await outlineOf(fake).outline.list(new Map());
+    // A database without rows may still be there.
+    fake.state.search = [D];
+    for (const id of Object.keys(fake.state.pages)) fake.state.missing.add(id);
+    const message = "Notion shares no pages with the integration any more";
+    await expect(outlineOf(fake).outline.list(versionsOf(first))).rejects.toThrow(message);
+    // Nor does a database that cannot be read keep any page.
+    fake.state.missing.add(D);
+    await expect(outlineOf(fake).outline.list(versionsOf(first))).rejects.toThrow(message);
+  });
+
   it("tests the connection: the integration's name and what it sees", async () => {
     const fake = fakeNotion();
     // One page of search: two results and more to come.

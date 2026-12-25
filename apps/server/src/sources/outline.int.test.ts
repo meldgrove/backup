@@ -296,6 +296,19 @@ describe("backups through an outline, with the real restic", () => {
     expect(await contentOf(third.snapshotId, "a.txt")).toBe("version 2!");
   });
 
+  it("fails when not one file could be saved", async () => {
+    const time = "2026-11-01T10:00:00Z";
+    const fake = fakeSource({ "a.txt": { content: "one", time }, "b.txt": { content: "two", time } });
+    fake.failing.add("a.txt");
+    fake.failing.add("b.txt");
+    await expect(run(fake.source)).rejects.toThrow("None of 2 file(s) could be downloaded");
+
+    fake.failing.clear();
+    const next = await run(fake.source);
+    expect(next.warnings).toEqual([]);
+    expect(await contentOf(next.snapshotId, "a.txt")).toBe("one");
+  });
+
   it("fails and removes the snapshot when restic would read a file without content", async () => {
     // A snapshot of the copy without a.txt, posing as the copy's parent below.
     await mkdir(stagingDir(sourceId), { recursive: true });

@@ -593,7 +593,7 @@ normally within an hour. All automatic modes respect `UPDATE_WINDOW` and
 `TZ`. Updates that need operator action wait for review. A one-time install
 does not change the mode. Changing modes never installs an older version.
 
-Compose defaults to [Meldgrove Updater 0.3.1](https://github.com/meldgrove/updater/releases/tag/v0.3.1).
+Compose defaults to [Meldgrove Updater 0.3.2](https://github.com/meldgrove/updater/releases/tag/v0.3.2).
 On an existing Linux installation, check the backup and pin the running
 image before leaving a moving tag. Update the Compose files and any
 `UPDATER_VERSION` override. Unstable and main require a host that pins

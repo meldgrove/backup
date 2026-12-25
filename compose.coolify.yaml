@@ -103,7 +103,7 @@ services:
   # The deploy hook follows the configured image tag. Superadmins choose
   # Stable or Manual only. Keep the updater API private and set UPDATER_TOKEN.
   updater:
-    image: ghcr.io/meldgrove/updater:${UPDATER_VERSION:-0.3.1}
+    image: ghcr.io/meldgrove/updater:${UPDATER_VERSION:-0.3.2}
     pull_policy: always
     restart: unless-stopped
     environment:

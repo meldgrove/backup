@@ -194,6 +194,9 @@ Back up `.env` privately. The following manual setup is an alternative.
 For an existing installation, run these from the active Compose folder.
 If the launcher is missing after an image update, copy `meldgrove` from
 the trusted checkout of the matching release and make it executable.
+Take the Compose files from the same release and update or remove any
+`UPDATER_VERSION` in `.env`: repair refuses the host setup script of
+another updater version.
 The first command only checks. Use the second to restore a missing updater,
 token or server watcher. Repair can restart the web service. Keep the
 current version pinned and the updater volume intact to retain the selected
@@ -593,7 +596,7 @@ normally within an hour. All automatic modes respect `UPDATE_WINDOW` and
 `TZ`. Updates that need operator action wait for review. A one-time install
 does not change the mode. Changing modes never installs an older version.
 
-Compose defaults to [Meldgrove Updater 0.3.1](https://github.com/meldgrove/updater/releases/tag/v0.3.1).
+Compose defaults to [Meldgrove Updater 0.3.2](https://github.com/meldgrove/updater/releases/tag/v0.3.2).
 On an existing Linux installation, check the backup and pin the running
 image before leaving a moving tag. Update the Compose files and any
 `UPDATER_VERSION` override. Unstable and main require a host that pins

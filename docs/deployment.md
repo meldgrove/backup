@@ -194,6 +194,9 @@ Back up `.env` privately. The following manual setup is an alternative.
 For an existing installation, run these from the active Compose folder.
 If the launcher is missing after an image update, copy `meldgrove` from
 the trusted checkout of the matching release and make it executable.
+Take the Compose files from the same release and update or remove any
+`UPDATER_VERSION` in `.env`: repair refuses the host setup script of
+another updater version.
 The first command only checks. Use the second to restore a missing updater,
 token or server watcher. Repair can restart the web service. Keep the
 current version pinned and the updater volume intact to retain the selected

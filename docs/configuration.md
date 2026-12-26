@@ -23,6 +23,19 @@ to `backup`. For an existing volume, keep the original role, database and
 
 ## Sign-in and admins
 
+Opening a protected page without a local session checks the shared
+login once. With an active login and access to Backup, the requested
+page opens directly. Otherwise sign in or check the error shown.
+The app switcher, bookmarks and direct links work the same way.
+
+For Keycloak or another external provider, register `<APP_URL>/` as
+the exact post-logout redirect URI, including the final slash. **Sign
+out** ends the app session and sends this browser to the provider's
+end-session endpoint on the issuer origin. If the app cannot start
+shared sign-out, including for sessions created before the upgrade,
+sign out at the provider too. Other apps can keep their own sessions
+until notified or until those sessions expire.
+
 Admins can monitor, run and cancel backups, browse snapshots and download
 backed-up files. Superadmins also manage sources, agents, the target,
 recovery kit, notifications, Hub connections and software updates. Only

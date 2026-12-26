@@ -16,7 +16,10 @@ setUnauthorizedHandler(() => {
   const path = window.location.pathname;
   if (!path.startsWith("/sign-in")) {
     queryClient.removeQueries({ queryKey: ["me"] });
-    void router.navigate({ to: "/sign-in", search: { redirect: path + window.location.search } });
+    void router.navigate({
+      to: "/sign-in",
+      search: { redirect: path + window.location.search + window.location.hash },
+    });
   }
 });
 

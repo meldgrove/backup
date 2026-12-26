@@ -8,7 +8,7 @@ import { useMe } from "@/hooks/use-me";
 import { useTheme } from "@/lib/theme";
 import { authClient, finishSignOut } from "@/lib/auth-client";
 import { DEFAULT_APP_NAME, useAuthConfig } from "@/lib/auth-config";
-import { queryClient } from "@/lib/query";
+import { clearForSignOut } from "@/lib/query";
 import { common } from "@/i18n/common";
 import { defineMessages, useT } from "@/i18n";
 import { breadcrumbsFor, NAVIGATION, navMessages, PREFERENCES_PATH, recordOf } from "@/app/navigation";
@@ -71,8 +71,8 @@ export function AppLayout() {
   });
 
   const signOut = async () => {
-    const result = await authClient.signOut();
-    queryClient.clear();
+    const result = await authClient.signOut({ disableRedirect: true });
+    clearForSignOut();
     finishSignOut(result.data);
   };
 

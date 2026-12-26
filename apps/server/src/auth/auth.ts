@@ -138,6 +138,7 @@ function createAuth() {
               data: {
                 ...session,
                 ...proof.native,
+                nativeLogoutHint: proof.nativeLogoutHint,
                 staffRevision: proof.revision,
                 expiresAt: new Date(Math.min(session.expiresAt.getTime(), proof.expiresAt.getTime())),
               },

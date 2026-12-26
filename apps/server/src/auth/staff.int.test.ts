@@ -211,6 +211,26 @@ describe("staff sign-in and provider migration", () => {
     profile = { sub: subject, groups };
     badSignature = false;
   });
+  it("ends the external login with this browser's hint and the registered return address", async () => {
+    await apply(initial());
+    overrides = { sid: "first" };
+    const first = await (await pending())();
+    overrides = { sid: "second" };
+    const second = await (await pending())();
+    const result = await request("POST", "/api/auth/sign-out", { headers: { cookie: first }, body: {} });
+    expect(result.status).toBe(200);
+    expect(result.headers.has("location")).toBe(false);
+    const url = new URL(result.body.url);
+    expect(url.origin + url.pathname).toBe(issuer + "/logout");
+    expect(result.body.post_logout_redirect_uri).toBe(config().APP_URL + "/");
+    const hint = result.body.id_token_hint;
+    expect(JSON.parse(Buffer.from(hint.split(".")[1]!, "base64url").toString())).toMatchObject({
+      sid: "first",
+    });
+    expect((await me(first)).status).toBe(401);
+    expect((await me(second)).status).toBe(200);
+  });
+
   it("distinguishes an expired callback from a verified subject without access", async () => {
     await apply(initial());
     overrides = { sub: "unassigned" };

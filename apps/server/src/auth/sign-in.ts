@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { getOAuthState } from "better-auth/api";
 import { and, eq } from "drizzle-orm";
 import { config } from "../config";
+import { encryptSecret } from "../core/crypto";
 import { audit } from "../core/audit";
 import { getDb } from "../db/client";
 import { sessions, staffRevisions, users, type StaffPolicy } from "../db/schema";
@@ -12,6 +13,7 @@ type Proof = {
   userId: string;
   revision: string;
   expiresAt: Date;
+  nativeLogoutHint?: string;
   native?: Awaited<ReturnType<typeof nativeProof>>;
 };
 // Scope the proof to one redirect callback. Neither account rows nor the
@@ -175,7 +177,14 @@ export async function staffProfile(tokens: { idToken?: string; accessToken?: str
         .set({ nativeRights: native.nativeRights, nativeCheckedAt: native.nativeCheckedAt })
         .where(eq(users.id, user.id));
     }
-    request.staff = { userId: user.id, revision, expiresAt, native };
+    request.staff = {
+      userId: user.id,
+      revision,
+      expiresAt,
+      native,
+      nativeLogoutHint:
+        native?.nativeLogoutHint ?? (tokens.idToken ? encryptSecret(tokens.idToken) : undefined),
+    };
     return {
       sub,
       id: sub,

@@ -23,18 +23,23 @@ async function logoutForm(headers: Headers): Promise<NativeLogout | null> {
   if (!discovered) return null;
   const { OIDC_ISSUER, APP_URL } = config();
   const url = new URL(discovered);
-  if (url.origin !== OIDC_ISSUER || url.username || url.password) return null;
+  if (url.origin !== new URL(OIDC_ISSUER).origin || url.username || url.password || url.hash) return null;
   url.searchParams.delete("id_token_hint");
-  return { url: url.href, id_token_hint: hint, post_logout_redirect_uri: APP_URL + "/sign-in" };
+  return {
+    url: url.href,
+    id_token_hint: hint,
+    post_logout_redirect_uri: APP_URL + (config().IAM_NATIVE ? "/sign-in" : "/"),
+  };
 }
 
-/** Better Auth still ends the local session and clears cookies when IAM is unavailable. */
+/** Better Auth still ends the local session and clears cookies when the provider is unavailable. */
 export const nativeLogout: MiddlewareHandler<AppEnv> = async (c, next) => {
   const form = await logoutForm(c.req.raw.headers).catch(() => null);
   await next();
   if (!c.res.ok) return;
-  const headers = new Headers(c.res.headers);
-  headers.delete("content-length");
-  headers.set("cache-control", "private, no-store");
-  c.res = Response.json({ success: true, redirect: false, native: true, ...form }, { headers });
+  // Discard the account-wide redirect. Only this browser's hint may leave the app.
+  c.header("location", undefined);
+  c.header("content-length", undefined);
+  c.header("cache-control", "private, no-store");
+  c.res = Response.json({ success: true, redirect: false, native: true, ...form });
 };

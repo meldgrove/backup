@@ -124,7 +124,7 @@ describe("cli settings … target, and cli target …", () => {
       secretAccessKeyHint: "…cret",
       repository: { state: "unknown", hasPassword: false },
     });
-    expect(JSON.stringify(await stored("target"))).toMatch(/"secretAccessKey":"v1:/);
+    expect(JSON.stringify(await stored("target"))).toMatch(/"secretAccessKey":"v2:/);
     expect((await cli(["settings", "show", "target"])).stdout).toBe(applied.stdout);
     expect((await cli(["settings", "list"])).stdout).toContain(
       `target         incomplete  ${url}; access key ${TEST_S3.accessKeyId}; secret key …cret; no repository yet\n`,
@@ -279,7 +279,7 @@ describe("cli settings … notifications", () => {
     expect(applied.json()).toMatchObject({
       email: { passwordHint: "…7f3a", recipients: ["it@example.org"] },
     });
-    expect(JSON.stringify(await stored("notifications"))).toMatch(/"password":"v1:/);
+    expect(JSON.stringify(await stored("notifications"))).toMatch(/"password":"v2:/);
     expect((await cli(["settings", "show", "notifications"])).stdout).toBe(applied.stdout);
     expect((await cli(["settings", "list"])).stdout).toContain(
       "notifications  set         email on; server localhost:" +
@@ -370,7 +370,7 @@ describe("cli settings … notifications", () => {
       expect((await cli(["settings", "show", "notifications"])).stdout).toBe(applied.stdout);
       expect((await cli(["settings", "list"])).stdout).toContain(`email off; server localhost:${SMTP_PORT}`);
       expect((await cli(["settings", "list"])).stdout).toContain(`heartbeat http://${address}/…\n`);
-      expect(JSON.stringify(await stored("notifications"))).toMatch(/"heartbeatUrl":"v1:/);
+      expect(JSON.stringify(await stored("notifications"))).toMatch(/"heartbeatUrl":"v2:/);
 
       // Left out of the body, the saved URL stays; "" turns the heartbeat off.
       await cli(["settings", "apply", "notifications"], { email, notifyRecovery: false });
@@ -426,7 +426,7 @@ describe("cli settings … sources", () => {
       config: { prefix: folder, secretAccessKeyHint: "…cret" },
     });
     const [row] = await getDb().select().from(sources).where(eq(sources.id, id));
-    expect(row!.secrets.secretAccessKey).toMatch(/^v1:/);
+    expect(row!.secrets.secretAccessKey).toMatch(/^v2:/);
     expect((await cli(["settings", "show", "sources", "--id", id])).stdout).toBe(added.stdout);
     expect((await cli(["settings", "show", "sources"])).json()).toEqual({ items: [added.json()] });
     expect((await cli(["settings", "list"])).stdout).toContain(
@@ -499,7 +499,7 @@ describe("cli settings … sources", () => {
     });
     expect(added.json()).toMatchObject({ kind: "tally", config: { apiKeyHint: "…9876" } });
     const [row] = await getDb().select().from(sources);
-    expect(row!.secrets.apiKey).toMatch(/^v1:/);
+    expect(row!.secrets.apiKey).toMatch(/^v2:/);
     expect((await cli(["settings", "list"])).stdout).toContain("API key …9876");
   });
 
@@ -514,7 +514,7 @@ describe("cli settings … sources", () => {
     });
     expect(added.json()).toMatchObject({ config: { clientId: "papi-client", clientSecretHint: "…2c9e" } });
     const [row] = await getDb().select().from(sources);
-    expect(row!.secrets.clientSecret).toMatch(/^v1:/);
+    expect(row!.secrets.clientSecret).toMatch(/^v2:/);
     expect((await cli(["settings", "list"])).stdout).toContain("client papi-client; secret …2c9e\n");
   });
 

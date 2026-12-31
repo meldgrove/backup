@@ -721,7 +721,7 @@ describe("alerts", () => {
       // Two workers that start, and a save that keeps the URL, at the same time.
       await Promise.all([sealHeartbeatUrl(getDb()), save(), sealHeartbeatUrl(getDb())]);
       const sealed = await stored();
-      expect(sealed).toMatch(/"heartbeatUrl":"v1:/);
+      expect(sealed).toMatch(/"heartbeatUrl":"v2:/);
       expect(sealed).not.toContain("ping/plain");
       await sealHeartbeatUrl(getDb());
       expect(await stored()).toBe(sealed);

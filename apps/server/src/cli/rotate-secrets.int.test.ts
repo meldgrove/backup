@@ -81,9 +81,9 @@ describe("cli rotate-secrets", () => {
     expect((await sealedValues()).map(decryptSecret).toSorted()).toEqual(plain);
   });
 
-  it("writes the format earlier releases read, and reads the next one", () => {
-    expect(encryptSecret("secret")).toMatch(/^v1:/);
-    expect(decryptSecret(envelope(FORMATS, "v2").encrypt(parseKeys(OLD), "secret"))).toBe("secret");
+  it("writes v2, and reads the format of earlier releases", () => {
+    expect(encryptSecret("secret")).toMatch(/^v2:/);
+    expect(decryptSecret(envelope(FORMATS, "v1").encrypt(parseKeys(OLD), "secret"))).toBe("secret");
   });
 
   it("saves a kept credential with the first key", async () => {

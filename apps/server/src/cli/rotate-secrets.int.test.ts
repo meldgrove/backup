@@ -119,4 +119,19 @@ describe("cli rotate-secrets", () => {
     expect(await rotate()).toMatchObject({ code: 1, output: expect.stringContaining("Cannot be read: ") });
     expect(await sealedValues()).toEqual(before);
   });
+
+  it("reports a damaged credential, but no other text that looks like one", async () => {
+    const save = (value: object) =>
+      getPool().query(
+        "INSERT INTO settings (key, value) VALUES ('example', $1) ON CONFLICT (key) DO UPDATE SET value = $1",
+        [JSON.stringify(value)],
+      );
+    const sealed = encryptSecret("secret");
+    await save({ name: "v1:ops:eu:team", password: sealed });
+    expect(await rotate()).toMatchObject({ code: 0 });
+    for (const damaged of [sealed.slice(1), `v2:${sealed.slice(3, 30)}\n${sealed.slice(30)}`]) {
+      await save({ name: "v1:ops:eu:team", password: damaged });
+      expect(await rotate()).toMatchObject({ code: 1, output: expect.stringContaining("settings.value") });
+    }
+  });
 });

@@ -35,7 +35,7 @@ describe("envelope", () => {
     const at = stored.length - 5;
     const damaged = stored.slice(0, at) + (stored[at] === "A" ? "B" : "A") + stored.slice(at + 1);
     expect(() => secrets.decrypt(old, damaged)).toThrow("no key");
-    expect(() => secrets.decrypt(old, "https://example.org")).toThrow("unknown format");
+    expect(() => secrets.decrypt(old, "https://example.invalid")).toThrow("unknown format");
   });
 
   it("changes the key, then the algorithm, and back, without losing a value", () => {

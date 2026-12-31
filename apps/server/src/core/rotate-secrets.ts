@@ -53,8 +53,8 @@ export async function rotateSecrets(db: Pool, columns: SecretColumn[], cipher: C
       for (const { id, value } of rows) {
         let changed = 0;
         const renew = (text: string) => {
-          // Other text, such as a setting without a secret. A format this release does not know is not.
-          if (!cipher.isSealed(text) && !/^v\d+:\S*$/.test(text)) return text;
+          // Other text, such as a name. A damaged secret or a format this release does not know is long.
+          if (!cipher.isSealed(text) && !/^v\d+:\S{16,}\s*$/.test(text)) return text;
           let next: string;
           try {
             next = cipher.renew(text);
@@ -83,6 +83,22 @@ export async function rotateSecrets(db: Pool, columns: SecretColumn[], cipher: C
     }
   }
   return result;
+}
+
+/**
+ * A value to save, with every secret in it encrypted by the current key. Use it
+ * where a save keeps stored secrets: a rotation may have finished since they
+ * were read, and the old key may be gone soon.
+ */
+export function renewSecrets<T>(value: T, cipher: Cipher): T {
+  return JSON.parse(JSON.stringify(value), (_, item: unknown) => {
+    if (typeof item !== "string" || !cipher.isSealed(item)) return item;
+    try {
+      return cipher.renew(item);
+    } catch {
+      return item;
+    }
+  }) as T;
 }
 
 /** What the operator reads, and whether the old keys can go. */

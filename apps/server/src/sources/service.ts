@@ -19,7 +19,15 @@ import { retentionOf } from "@backup/shared/api/schedule";
 import { config } from "../config";
 import type { DbOrTx } from "../db/client";
 import { runs, sources } from "../db/schema";
-import { decryptSecret, encryptSecret, randomSecret, secretHint, sha256Hex } from "../core/crypto";
+import {
+  decryptSecret,
+  encryptSecret,
+  randomSecret,
+  secretHint,
+  sha256Hex,
+  storedSecrets,
+} from "../core/crypto";
+import { renewSecrets } from "../core/rotate-secrets";
 import { audit } from "../core/audit";
 import { notFound, validationError } from "../http/errors";
 import type { Actor } from "../auth/principal";
@@ -412,7 +420,7 @@ export async function updateSource(db: DbOrTx, id: string, input: ParsedSourceIn
         input.kind === "hubspot"
           ? sql`${sources.config} || ${JSON.stringify(input.config)}::jsonb`
           : configOf(input),
-      secrets: secretsOf(input, current.secrets),
+      secrets: renewSecrets(secretsOf(input, current.secrets), storedSecrets),
       ...(scheduleChanged || (!current.enabled && input.enabled)
         ? { nextRunAt: nextRunAfter(input.schedule, new Date(), config().TZ) }
         : {}),

@@ -181,14 +181,18 @@ async function saveTargetLocked(
   });
 }
 
+/** The same secret, also when `cli rotate-secrets` encrypted one of them again meanwhile. */
+const sameSecret = (a: string | null | undefined, b: string | null | undefined) =>
+  a && b ? a === b || decryptSecret(a) === decryptSecret(b) : (a ?? null) === (b ?? null);
+
 /** The same bucket, keys and password: results of a check of `a` still apply to `b`. */
 const sameTarget = (a: StoredTarget, b: StoredTarget | null) =>
   b !== null &&
   repositoryUrl(a) === repositoryUrl(b) &&
   a.accessKeyId === b.accessKeyId &&
-  a.secretAccessKey === b.secretAccessKey &&
-  a.password === b.password &&
-  (a.pendingPassword ?? null) === (b.pendingPassword ?? null);
+  sameSecret(a.secretAccessKey, b.secretAccessKey) &&
+  sameSecret(a.password, b.password) &&
+  sameSecret(a.pendingPassword, b.pendingPassword);
 
 /**
  * Stores a change made after network calls, on the target as it is now, and

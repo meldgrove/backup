@@ -34,9 +34,13 @@ encrypts, all of them decrypt.
    `Encrypted again: 0` and nothing else to do.
 4. Set `ENCRYPTION_KEY=<new>` and run `docker compose up -d` again. Keep the old
    key for as long as you keep backups made with it.
+5. Replace the copy of `.env` that you keep with the recovery kit.
 
 The command names what cannot be read: enter that secret again. Until
 then, keep the old key.
+
+A value in `sessions` belongs to one sign-in and cannot be entered again: it
+goes away when that person signs out or the session ends.
 
 Stored credentials name the format they were encrypted in
 (`apps/server/src/core/envelope.ts`). When a release changes the algorithm,

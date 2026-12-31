@@ -1,7 +1,13 @@
+import { DEFAULT_RETENTION } from "@backup/shared/api/schedule";
+import { sourceInputSchema } from "@backup/shared/api/sources";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { resetConfigForTests } from "../config";
 import { decryptSecret, encryptSecret } from "../core/crypto";
-import { getPool } from "../db/client";
+import { envelope, FORMATS, parseKeys } from "../core/envelope";
+import { writeSetting } from "../core/settings";
+import { getDb, getPool } from "../db/client";
+import { operator } from "../auth/principal";
+import { createSource, updateSource } from "../sources/service";
 import { createUser, resetDatabase } from "../test/helpers";
 import { runCli } from "./main";
 
@@ -73,6 +79,37 @@ describe("cli rotate-secrets", () => {
     expect(await rotate()).toMatchObject({ code: 0, output: expect.stringContaining("Encrypted again: 0.") });
     useKeys(NEW);
     expect((await sealedValues()).map(decryptSecret).toSorted()).toEqual(plain);
+  });
+
+  it("writes the format earlier releases read, and reads the next one", () => {
+    expect(encryptSecret("secret")).toMatch(/^v1:/);
+    expect(decryptSecret(envelope(FORMATS, "v2").encrypt(parseKeys(OLD), "secret"))).toBe("secret");
+  });
+
+  it("saves a kept credential with the first key", async () => {
+    const kept = { password: encryptSecret("kept") };
+    useKeys(`${NEW},${OLD}`);
+    await writeSetting(getDb(), "email", kept);
+    useKeys(NEW);
+    expect(decryptSecret((await sealedValues())[0]!)).toBe("kept");
+  });
+
+  it("saves a source's kept credential with the first key", async () => {
+    const actor = operator("test");
+    const edit = (token: string) =>
+      sourceInputSchema.parse({
+        kind: "notion",
+        name: "Notion",
+        enabled: true,
+        schedule: { type: "daily", time: "02:00" },
+        retention: DEFAULT_RETENTION,
+        secrets: { token },
+      });
+    const { row } = await createSource(getDb(), edit("ntn_example"), actor);
+    useKeys(`${NEW},${OLD}`);
+    await updateSource(getDb(), row.id, edit(""), actor);
+    useKeys(NEW);
+    expect((await sealedValues()).map(decryptSecret)).toEqual(["ntn_example"]);
   });
 
   it("reports what no key opens, and leaves it", async () => {

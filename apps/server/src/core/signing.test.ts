@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { acceptedAlgorithm, SIGNING_ALGORITHMS } from "./signing";
 
 it("accepts the listed public-key algorithms and nothing else", async () => {
+  expect(SIGNING_ALGORITHMS).toEqual(["RS256", "PS256", "ES256", "EdDSA"]);
   for (const alg of SIGNING_ALGORITHMS) {
     const { privateKey } = await generateKeyPair(alg);
     expect(acceptedAlgorithm(await new SignJWT({}).setProtectedHeader({ alg }).sign(privateKey))).toBe(true);

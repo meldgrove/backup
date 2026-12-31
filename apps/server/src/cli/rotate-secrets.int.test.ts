@@ -127,9 +127,13 @@ describe("cli rotate-secrets", () => {
         [JSON.stringify(value)],
       );
     const sealed = encryptSecret("secret");
-    await save({ name: "v1:ops:eu:team", password: sealed });
+    await save({ name: "v1:ops:eu:team", heartbeatUrl: "https://example.org", password: sealed });
     expect(await rotate()).toMatchObject({ code: 0 });
-    for (const damaged of [sealed.slice(1), `v2:${sealed.slice(3, 30)}\n${sealed.slice(30)}`]) {
+    for (const damaged of [
+      "https://example.org",
+      sealed.slice(1),
+      `v2:${sealed.slice(3, 30)}\n${sealed.slice(30)}`,
+    ]) {
       await save({ name: "v1:ops:eu:team", password: damaged });
       expect(await rotate()).toMatchObject({ code: 1, output: expect.stringContaining("settings.value") });
     }

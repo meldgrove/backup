@@ -6,6 +6,8 @@ export type SecretColumn = {
   column: string;
   /** JSON: the names of the fields with secrets, at any depth. Without it, every text in the column is one. */
   fields?: string[];
+  /** The field, or the column itself, in which an earlier release stored a web address as it is. The app encrypts it when it starts. */
+  plainUrl?: string;
   /** The rows expire, and nobody can enter their secrets again: one that cannot be read is no problem to solve. */
   expires?: boolean;
   /** SQL condition of rows to leave for the next run, because the app holds on to the stored value. */
@@ -26,8 +28,6 @@ export type Rotation = {
 type Cipher = { isSealed: (value: string) => boolean; renew: (value: string) => string };
 
 const BATCH = 500;
-/** An address that an earlier release stored as it is; the app encrypts it when it starts. */
-const PLAIN = /^https?:/i;
 const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`;
 
 /**
@@ -36,7 +36,7 @@ const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`;
  */
 export async function rotateSecrets(db: Pool, columns: SecretColumn[], cipher: Cipher): Promise<Rotation> {
   const result: Rotation = { renewed: 0, current: 0, unreadable: {}, busy: 0 };
-  for (const { table, column, fields, expires, inUse = "false" } of columns) {
+  for (const { table, column, fields, plainUrl, expires, inUse = "false" } of columns) {
     const [from, field, place] = [quoted(table), quoted(column), `${table}.${column}`];
     const { rows: types } = await db.query<{ type: string }>(
       `SELECT format_type(atttypid, atttypmod) AS type FROM pg_attribute
@@ -58,13 +58,14 @@ export async function rotateSecrets(db: Pool, columns: SecretColumn[], cipher: C
       result.busy += Math.min(BATCH, ids.length - start) - rows.length;
       for (const { id, value } of rows) {
         let changed = 0;
-        const renew = (text: string, secret: boolean) => {
-          if (!text || PLAIN.test(text)) return text;
+        const renew = (text: string, name: string) => {
+          if (!text || (name === plainUrl && /^https?:/i.test(text))) return text;
           let next: string;
           try {
             next = cipher.renew(text);
           } catch {
-            if (secret && !expires) result.unreadable[place] = (result.unreadable[place] ?? 0) + 1;
+            if ((!json || !fields || fields.includes(name)) && !expires)
+              result.unreadable[place] = (result.unreadable[place] ?? 0) + 1;
             return text;
           }
           if (next === text) result.current++;
@@ -73,11 +74,9 @@ export async function rotateSecrets(db: Pool, columns: SecretColumn[], cipher: C
         };
         const next = json
           ? JSON.stringify(
-              JSON.parse(value, (key, item: unknown) =>
-                typeof item === "string" ? renew(item, !fields || fields.includes(key)) : item,
-              ),
+              JSON.parse(value, (key, item: unknown) => (typeof item === "string" ? renew(item, key) : item)),
             )
-          : renew(value, true);
+          : renew(value, column);
         if (!changed) continue;
         const { rowCount } = await db.query(
           `UPDATE ${from} SET ${field} = $1::text::${type} 

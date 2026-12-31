@@ -9,6 +9,7 @@ const SECRETS: SecretColumn[] = [
     table: "settings",
     column: "value",
     fields: ["heartbeatUrl", "password", "pendingPassword", "secretAccessKey"],
+    plainUrl: "heartbeatUrl",
   },
   { table: "sources", column: "secrets" },
   { table: "sessions", column: "native_logout_hint", expires: true },

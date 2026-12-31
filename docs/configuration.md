@@ -8,18 +8,46 @@ alerts) is set up in the app: on its pages, or on the server with
 
 ## Required
 
-| Variable                                              | Meaning                                                                                                                                                                                                                                             |
-| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `BACKUP_VERSION`                                      | Compose only: the release to run, e.g. `0.3.0`, or a series such as `0.3`.                                                                                                                                                                          |
-| `APP_URL`                                             | The public URL, e.g. `https://backup.example.org`. Agents use it too.                                                                                                                                                                               |
-| `DATABASE_URL`                                        | PostgreSQL, e.g. `postgres://backup:…@postgres:5432/backup`.                                                                                                                                                                                        |
-| `AUTH_SECRET`                                         | Signs sessions. At least 32 characters: `openssl rand -base64 32`.                                                                                                                                                                                  |
-| `ENCRYPTION_KEY`                                      | Encrypts stored secrets (the bucket's keys, the repository password, service account keys, client secrets, the SMTP password, the heartbeat URL). 32 bytes, base64: `openssl rand -base64 32`. Changing it makes them unreadable: enter them again. |
-| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | The OpenID Connect provider; redirect URL `<APP_URL>/api/auth/callback/oidc`.                                                                                                                                                                       |
+| Variable                                              | Meaning                                                                                                                                                                                                                                                   |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BACKUP_VERSION`                                      | Compose only: the release to run, e.g. `0.3.0`, or a series such as `0.3`.                                                                                                                                                                                |
+| `APP_URL`                                             | The public URL, e.g. `https://backup.example.org`. Agents use it too.                                                                                                                                                                                     |
+| `DATABASE_URL`                                        | PostgreSQL, e.g. `postgres://backup:…@postgres:5432/backup`.                                                                                                                                                                                              |
+| `AUTH_SECRET`                                         | Signs sessions. At least 32 characters: `openssl rand -base64 32`.                                                                                                                                                                                        |
+| `ENCRYPTION_KEY`                                      | Encrypts stored secrets (the bucket's keys, the repository password, service account keys, client secrets, the SMTP password, the heartbeat URL). 32 bytes, base64: `openssl rand -base64 32`. [Changing it](#changing-encryption_key) takes a few steps. |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | The OpenID Connect provider; redirect URL `<APP_URL>/api/auth/callback/oidc`.                                                                                                                                                                             |
 
 With bundled PostgreSQL, `POSTGRES_USER` and `POSTGRES_DB` both default
 to `backup`. For an existing volume, keep the original role, database and
 `DATABASE_URL`. See [the rename instructions](deployment.md#moving-from-meldgrove-backups).
+
+### Changing ENCRYPTION_KEY
+
+`ENCRYPTION_KEY` takes several keys, separated by commas. The first one
+encrypts, all of them decrypt.
+
+1. Create a key: `openssl rand -base64 32`.
+2. Set `ENCRYPTION_KEY=<new>,<old>` in `.env` and run `docker compose up -d`.
+   `docker compose restart` would keep the old value.
+3. Run `docker compose run --rm -T migrate cli rotate-secrets`. It encrypts
+   every stored credential again. Repeat it until it reports
+   `Encrypted again: 0` and nothing else to do.
+4. Set `ENCRYPTION_KEY=<new>` and run `docker compose up -d` again. Keep the old
+   key for as long as you keep backups made with it.
+5. Replace the copy of `.env` that you keep with the recovery kit.
+
+The command names what cannot be read: enter that secret again. Until
+then, keep the old key.
+
+The command does not name sign-in data that no key opens: it belongs to one
+session, and nobody can enter it again.
+
+Stored credentials name the format they were encrypted in
+(`apps/server/src/core/envelope.ts`). When a release changes the algorithm,
+its notes say so; the same command then moves the stored credentials to it.
+
+This key does not encrypt the backups themselves: that is the repository
+password.
 
 ## Sign-in and admins
 

@@ -4,6 +4,7 @@ import { logger } from "../logger";
 import { UsageError, type CliIo } from "./io";
 import { staffCommand } from "./staff";
 import { notifications } from "./notifications";
+import { rotateSecretsCommand } from "./rotate-secrets";
 import { settingsCommand, type Setting } from "./settings";
 import { sources, sourcesCommand, tokensCommand } from "./sources";
 import { maintenance, target, targetCommand } from "./target";
@@ -47,6 +48,8 @@ Sources and tokens:
   cli sources run <id>                             back up a source now
   cli tokens create preparation --source <id>      a new token for preparation reports (alone on stdout)
   cli tokens create agent --source <id>            a new agent token for an app source (alone on stdout)
+
+  cli rotate-secrets                               encrypt stored credentials again with the first ENCRYPTION_KEY
 
   cli help                                         this text
 
@@ -109,6 +112,8 @@ export async function runCli(args: string[], io: CliIo): Promise<number> {
         if (rest.length > 0) throw new UsageError("help takes no arguments.");
         io.out(help());
         return 0;
+      case "rotate-secrets":
+        return await rotateSecretsCommand(rest, io);
       case "settings":
         return await settingsCommand(rest, io, SETTINGS);
       case "staff":

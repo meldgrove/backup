@@ -400,6 +400,7 @@ In a running container, such as a terminal on Coolify, the command is just
 | `cli target confirm-recovery-kit`                               | **I stored the recovery kit**                                                                                       |
 | `cli sources run <id>`                                          | **Back up now**                                                                                                     |
 | `cli tokens create agent --source <id>`                         | **New token** of an app source: prints only the token                                                               |
+| `cli rotate-secrets`                                            | Encrypts stored credentials again after [changing `ENCRYPTION_KEY`](configuration.md#changing-encryption_key)       |
 | `cli help`                                                      | The commands and the setting names                                                                                  |
 
 - The setting names: `target` (the bucket and its keys), `maintenance` (the

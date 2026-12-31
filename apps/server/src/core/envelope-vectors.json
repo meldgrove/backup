@@ -1,0 +1,134 @@
+{
+  "keyIds": [
+    {
+      "key": "AQEBAQEBAQEBAQEBAQEBAQICAgICAgICAgICAgICAgI=",
+      "id": "82ffc125"
+    },
+    {
+      "key": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+      "id": "f8ea0cf4"
+    }
+  ],
+  "vectors": [
+    {
+      "format": "v1",
+      "key": "AQEBAQEBAQEBAQEBAQEBAQICAgICAgICAgICAgICAgI=",
+      "plain": "xoxb-example",
+      "stored": "v1:9my229Okxu+YWxjC:KHwEvG3oPTvuCyyeDU0z6A==:27h5ea6QuKA/hmYi"
+    },
+    {
+      "format": "v1",
+      "key": "AQEBAQEBAQEBAQEBAQEBAQICAgICAgICAgICAgICAgI=",
+      "plain": "",
+      "stored": "v1:ExogQLkzUkH3azRA:UuDcWVKmHGj7rJ9xlrBB/w==:"
+    },
+    {
+      "format": "v1",
+      "key": "AQEBAQEBAQEBAQEBAQEBAQICAgICAgICAgICAgICAgI=",
+      "plain": "Grüße 🌱",
+      "stored": "v1:27uSf90Yr6m3ZtBf:6TRDzUAl4rMzUVSQyFDxFw==:4RedeFUfbFj89mPv"
+    },
+    {
+      "format": "v1",
+      "key": "AQEBAQEBAQEBAQEBAQEBAQICAgICAgICAgICAgICAgI=",
+      "plain": "{\"token\":\"a:b\",\"url\":\"https://example.invalid/?q=1\"}",
+      "stored": "v1:DhdfKZFrDajo/pB9:Zacmprvl1MyFLw3YLxrtjA==:tLTIS/GK1RUqU6CIb5u6UfjagUYmS9PDQUzn7jS5jcRG7IdR2RBYvrXAqEAauZaWBmyByQ=="
+    },
+    {
+      "format": "v2",
+      "key": "AQEBAQEBAQEBAQEBAQEBAQICAgICAgICAgICAgICAgI=",
+      "plain": "xoxb-example",
+      "stored": "v2:82ffc125:qhA96T_NvhVZVKnGPVDRCWT9JgGUM8pK5s2u2-8ZiUBST6-r5OiZpA"
+    },
+    {
+      "format": "v2",
+      "key": "AQEBAQEBAQEBAQEBAQEBAQICAgICAgICAgICAgICAgI=",
+      "plain": "",
+      "stored": "v2:82ffc125:hwdG-BrbRBQGMIbToKi2ttZSr8DQG_HUxMYRzw"
+    },
+    {
+      "format": "v2",
+      "key": "AQEBAQEBAQEBAQEBAQEBAQICAgICAgICAgICAgICAgI=",
+      "plain": "Grüße 🌱",
+      "stored": "v2:82ffc125:J-qy-uDmP6VkT375jtAzk4K7rb940TC9S_XE2yVGlyEIDc_9RPGGWw"
+    },
+    {
+      "format": "v2",
+      "key": "AQEBAQEBAQEBAQEBAQEBAQICAgICAgICAgICAgICAgI=",
+      "plain": "{\"token\":\"a:b\",\"url\":\"https://example.invalid/?q=1\"}",
+      "stored": "v2:82ffc125:OH6oOCovO8k1W_M3L0qRUaJQw3Y52wty82fVwWPPR4jTRnmig4pSAfaK-ydSU5sjBXjLgDDyaAdXzyEnBhqC1l5_hGggnuKhn_ve_qjjxZ8"
+    },
+    {
+      "format": "v1",
+      "key": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+      "plain": "xoxb-example",
+      "stored": "v1:u+JJ2hhN8hqqrmrH:JuCJ3/60FJ2gQhswDn3OtA==:9N0B1bGAv77ttuT1"
+    },
+    {
+      "format": "v1",
+      "key": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+      "plain": "",
+      "stored": "v1:qALu1VeaOpMHV8p/:gCbdY8GSKokBOsl5nVIN6Q==:"
+    },
+    {
+      "format": "v1",
+      "key": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+      "plain": "Grüße 🌱",
+      "stored": "v1:0qyV2jo312gAxIkv:9oaK/DoScEBHRmpLV4Dd3g==:EnSEY8NWYEOiMpPK"
+    },
+    {
+      "format": "v1",
+      "key": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+      "plain": "{\"token\":\"a:b\",\"url\":\"https://example.invalid/?q=1\"}",
+      "stored": "v1:EDt347jUauQrolNJ:PB3Ygoj8GBeNE8ABCG0ZQw==:dLRPftcrUB4IrSwiOkLQQ8Z0j0mbHIkyMmGbtBCM5ULKhgFgHEE/NZ3xYrS3RsAlBIqc6w=="
+    },
+    {
+      "format": "v2",
+      "key": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+      "plain": "xoxb-example",
+      "stored": "v2:f8ea0cf4:UXrJQLGCxpUoVEKo8TETDfAneku4fDpTKAsXSYuuAckv0xcG_hB9fA"
+    },
+    {
+      "format": "v2",
+      "key": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+      "plain": "",
+      "stored": "v2:f8ea0cf4:v8xXdoyocDPYjKeEFAHPTGgDpWUgFh18-gg4Nw"
+    },
+    {
+      "format": "v2",
+      "key": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+      "plain": "Grüße 🌱",
+      "stored": "v2:f8ea0cf4:dhXMQznU7dLsuS9LBktoO6VULsPm7VJPALr1_h6Ujq-7yIEFOxNW_w"
+    },
+    {
+      "format": "v2",
+      "key": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+      "plain": "{\"token\":\"a:b\",\"url\":\"https://example.invalid/?q=1\"}",
+      "stored": "v2:f8ea0cf4:Bf9yTckOuU-XoRKRR3QTN7ZaBfTm6kHekGNSTIDkeNWv081ft7lS0Dna1qWP_71wz7bWSEY-2K1zYmcIb_IV36qYnIDYDm8j1PJOZd7teq8"
+    },
+    {
+      "format": "fernet",
+      "key": "AQEBAQEBAQEBAQEBAQEBAQICAgICAgICAgICAgICAgI=",
+      "plain": "xoxb-example",
+      "stored": "gAAAAABrSdIAAAECAwQFBgcICQoLDA0ODx_WlOT-BQWInK4zJ0cjysEUoA5FaM1JsfUNB2beZrxvqeCnmSsUD8LT6WjlvIqKeg=="
+    },
+    {
+      "format": "fernet",
+      "key": "AQEBAQEBAQEBAQEBAQEBAQICAgICAgICAgICAgICAgI=",
+      "plain": "",
+      "stored": "gAAAAABrSdIAAAECAwQFBgcICQoLDA0OD6SbSqV6h4rrnu1-iWvIlREjABCJVx38ojSCA9Rq4yFDymgbcZE4KfAVISx_RuM0Eg=="
+    },
+    {
+      "format": "fernet",
+      "key": "AQEBAQEBAQEBAQEBAQEBAQICAgICAgICAgICAgICAgI=",
+      "plain": "Grüße 🌱",
+      "stored": "gAAAAABrSdIAAAECAwQFBgcICQoLDA0ODwtoR5ckW7fNqKwpQqfpVctB93A6ZvFLIz6ZC3tapa9UzHOz8fYLByjs6FjLeI5IZw=="
+    },
+    {
+      "format": "fernet",
+      "key": "AQEBAQEBAQEBAQEBAQEBAQICAgICAgICAgICAgICAgI=",
+      "plain": "{\"token\":\"a:b\",\"url\":\"https://example.invalid/?q=1\"}",
+      "stored": "gAAAAABrSdIAAAECAwQFBgcICQoLDA0OD-vK8KltAb67k8Vot2PQe_wrsOAI987cNaQoVw2-osgR4eJ2Cf-1AyXuOPViIOdaDGb937Uxmxx-FnCCK9KP33GLiwag9nvqhUCknX99Tll4fDg1hgzjc0JeGiC8DJursw=="
+    }
+  ]
+}

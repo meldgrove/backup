@@ -25,7 +25,15 @@ let lastStatus: Record<string, unknown>;
 const email = "admin@example.org";
 const subject = "mapped";
 const groups = ["/backup-admins"];
-const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const rsa = generateKeyPairSync("rsa", { modulusLength: 2048 });
+// The provider's algorithm: RS256 today, ES256 is accepted too, RS384 is not.
+let alg: "RS256" | "ES256" | "RS384" = "RS256";
+const ec = generateKeyPairSync("ec", { namedCurve: "P-256" });
+const signingKid = () => (alg === "RS256" ? "fixture" : alg);
+const signature = (data: string) =>
+  alg === "ES256"
+    ? sign("sha256", Buffer.from(data), { key: ec.privateKey, dsaEncoding: "ieee-p1363" })
+    : sign(alg === "RS384" ? "sha384" : "sha256", Buffer.from(data), rsa.privateKey);
 const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
 const server = createServer((req, res) => {
   res.setHeader("content-type", "application/json");
@@ -38,10 +46,16 @@ const server = createServer((req, res) => {
       userinfo_endpoint: issuer + "/userinfo",
       end_session_endpoint: issuer + "/logout",
       jwks_uri: issuer + "/keys",
-      id_token_signing_alg_values_supported: ["RS256"],
+      id_token_signing_alg_values_supported: ["RS256", "ES256", "RS384"],
     });
   else if (req.url === "/keys")
-    reply({ keys: [{ ...publicKey.export({ format: "jwk" }), kid: "fixture", alg: "RS256" }] });
+    reply({
+      keys: [
+        { ...rsa.publicKey.export({ format: "jwk" }), kid: "fixture", alg: "RS256" },
+        { ...rsa.publicKey.export({ format: "jwk" }), kid: "RS384", alg: "RS384" },
+        { ...ec.publicKey.export({ format: "jwk" }), kid: "ES256", alg: "ES256" },
+      ],
+    });
   else if (req.url === "/userinfo" && profile) reply(profile);
   else if (req.url === "/native/status" && req.method === "POST") {
     let body = "";
@@ -68,14 +82,14 @@ const server = createServer((req, res) => {
       email_verified: true,
       ...overrides,
     };
-    const data = encode({ alg: "RS256", kid: "fixture", typ: "JWT" }) + "." + encode(payload);
-    const signature = sign("RSA-SHA256", Buffer.from(data), privateKey);
-    if (badSignature) signature.fill(0);
+    const data = encode({ alg, kid: signingKid(), typ: "JWT" }) + "." + encode(payload);
+    const signed = signature(data);
+    if (badSignature) signed.fill(0);
     reply({
       access_token: "fixture",
       refresh_token: "fixture-refresh",
       token_type: "Bearer",
-      id_token: data + "." + signature.toString("base64url"),
+      id_token: data + "." + signed.toString("base64url"),
       expires_in: 300,
     });
   } else {
@@ -180,8 +194,8 @@ function signedLogout(extra: Record<string, unknown>, typ = "logout+jwt") {
     events: { "http://schemas.openid.net/event/backchannel-logout": {} },
     ...extra,
   };
-  const data = encode({ alg: "RS256", kid: "fixture", typ }) + "." + encode(payload);
-  return data + "." + sign("RSA-SHA256", Buffer.from(data), privateKey).toString("base64url");
+  const data = encode({ alg, kid: signingKid(), typ }) + "." + encode(payload);
+  return data + "." + signature(data).toString("base64url");
 }
 const notify = (token: string) =>
   testApp().request("/api/auth/backchannel-logout", {
@@ -210,6 +224,7 @@ describe("staff sign-in and provider migration", () => {
     overrides = {};
     profile = { sub: subject, groups };
     badSignature = false;
+    alg = "RS256";
   });
   it("ends the external login with this browser's hint and the registered return address", async () => {
     await apply(initial());
@@ -412,6 +427,20 @@ describe("staff sign-in and provider migration", () => {
     const [session] = await getDb().select().from(sessions);
     expect(session!.authenticatedAt!.getTime()).toBeLessThanOrEqual(Date.now());
     expect(session!.expiresAt.getTime()).toBeLessThanOrEqual(Date.now() + 43_200_000);
+  });
+
+  it("signs in and out when IAM signs with another accepted algorithm, and refuses others", async () => {
+    configureNative();
+    await apply(nativePlan());
+    alg = "ES256";
+    const cookie = await (await pending())();
+    expect((await me(cookie)).status).toBe(200);
+    alg = "RS384";
+    expect((await login()).status).toBe(401);
+    expect((await notify(signedLogout({ sid: "first" }))).status).toBe(400);
+    alg = "ES256";
+    expect((await notify(signedLogout({ sid: "first" }))).status).toBe(200);
+    expect((await me(cookie)).status).toBe(401);
   });
 
   it("requires the assigned subject, protected recovery, current IAM status and a signed authentication time", async () => {

@@ -1,6 +1,8 @@
 import { eq, sql } from "drizzle-orm";
 import type { DbOrTx } from "../db/client";
 import { settings } from "../db/schema";
+import { storedSecrets } from "./crypto";
+import { renewSecrets } from "./rotate-secrets";
 
 /**
  * Settings made in the app, one JSON value per key. Secrets inside a value
@@ -12,10 +14,11 @@ export async function readSetting<T>(db: DbOrTx, key: string): Promise<T | null>
 }
 
 export async function writeSetting<T>(db: DbOrTx, key: string, value: T): Promise<void> {
+  const saved = renewSecrets(value, storedSecrets);
   await db
     .insert(settings)
-    .values({ key, value })
-    .onConflictDoUpdate({ target: settings.key, set: { value, updatedAt: sql`now()` } });
+    .values({ key, value: saved })
+    .onConflictDoUpdate({ target: settings.key, set: { value: saved, updatedAt: sql`now()` } });
 }
 
 /** Changes a stored value with `change` (null when there is none yet), with its row locked meanwhile. */

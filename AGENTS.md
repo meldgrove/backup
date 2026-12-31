@@ -75,6 +75,9 @@ packages/shared/src/  contracts, schedules
 - **Secrets** (S3 keys, the repository password, service account keys,
   client secrets, the SMTP password) are stored with `encryptSecret`
   (`ENCRYPTION_KEY`), never returned (the API shows hints) and never logged.
+  Name a new column with them in `cli/rotate-secrets.ts`. Keep `core/envelope.ts`,
+  `core/rotate-secrets.ts` and `core/envelope-vectors.json` the same as in the
+  other Meldgrove apps.
   Agent tokens are stored as SHA-256. restic and rclone get secrets in their
   environment, never in their arguments, and never the app's own environment.
 - **Settings** of the admin pages are saved by service functions that the

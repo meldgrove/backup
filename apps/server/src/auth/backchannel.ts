@@ -3,6 +3,7 @@ import type { Context } from "hono";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { z } from "zod";
 import { config } from "../config";
+import { SIGNING_ALGORITHMS } from "../core/signing";
 import { getDb } from "../db/client";
 import { nativeLogouts, sessions, staffRevisions } from "../db/schema";
 import type { AppEnv } from "../http/env";
@@ -42,7 +43,7 @@ async function verify(token: string) {
   const { payload, protectedHeader } = await jwtVerify(token, await signingKeys(issuer), {
     issuer,
     audience,
-    algorithms: ["RS256"],
+    algorithms: SIGNING_ALGORITHMS,
     typ: IAM_BUNDLED ? undefined : "logout+jwt",
     requiredClaims: ["iat", "jti", "sub"],
     maxTokenAge: "2 minutes",

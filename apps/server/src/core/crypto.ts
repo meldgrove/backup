@@ -1,40 +1,44 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { config } from "../config";
+import { envelope, EnvelopeError, FORMATS, parseKeys } from "./envelope";
 
-/** Encrypts a stored secret (S3 key, repository password, source key) with AES-256-GCM and ENCRYPTION_KEY. */
+/**
+ * Stored credentials (API keys, tokens, passwords). The app reads every format
+ * and writes the one named here. A new format is read by one release before a
+ * later one writes it: until then a rollback would leave credentials that
+ * the older release cannot read.
+ */
+const secrets = envelope(FORMATS, "v1");
+const keys = () => parseKeys(config().ENCRYPTION_KEY);
+
+/** Encrypts a stored credential with the first key of ENCRYPTION_KEY. */
 export function encryptSecret(plain: string): string {
-  const key = Buffer.from(config().ENCRYPTION_KEY, "base64");
-  const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", key, iv);
-  const ciphertext = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
-  const tag = cipher.getAuthTag();
-  return ["v1", iv.toString("base64"), tag.toString("base64"), ciphertext.toString("base64")].join(":");
+  return secrets.encrypt(keys(), plain);
 }
 
-/** A stored secret that ENCRYPTION_KEY cannot decrypt. It stays so until the key or the secret changes. */
+/** A stored secret that no key in ENCRYPTION_KEY can decrypt. It stays so until the keys or the secret change. */
 export class SecretDecryptionError extends Error {
   override name = "SecretDecryptionError";
 }
 
 export function decryptSecret(stored: string): string {
-  const [version, iv, tag, ciphertext] = stored.split(":");
-  if (version !== "v1" || !iv || !tag || ciphertext === undefined) {
-    throw new SecretDecryptionError("A stored secret has an unknown format");
-  }
   try {
-    const key = Buffer.from(config().ENCRYPTION_KEY, "base64");
-    const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64"));
-    decipher.setAuthTag(Buffer.from(tag, "base64"));
-    return Buffer.concat([decipher.update(Buffer.from(ciphertext, "base64")), decipher.final()]).toString(
-      "utf8",
-    );
+    return secrets.decrypt(keys(), stored);
   } catch (error) {
     throw new SecretDecryptionError(
-      "A stored secret cannot be decrypted: ENCRYPTION_KEY is not the key it was saved with, or the value is damaged",
+      error instanceof EnvelopeError && error.reason === "unknown format"
+        ? "A stored secret has an unknown format"
+        : "A stored secret cannot be decrypted: ENCRYPTION_KEY does not contain the key it was saved with, or the value is damaged",
       { cause: error },
     );
   }
 }
+
+/** For `rotateSecrets`: recognises stored credentials and encrypts them again where needed. */
+export const storedSecrets = {
+  isSealed: secrets.isSealed,
+  renew: (stored: string) => secrets.renew(keys(), stored),
+};
 
 /** What the admin interface shows of a stored secret: its last four characters. */
 export function secretHint(plain: string): string {

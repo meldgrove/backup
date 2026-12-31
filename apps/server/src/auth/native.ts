@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { and, eq, gt, lt, sql } from "drizzle-orm";
-import { decodeProtectedHeader } from "jose";
 import { z } from "zod";
 import { config } from "../config";
 import { encryptSecret } from "../core/crypto";
+import { acceptedAlgorithm } from "../core/signing";
 import type { Db, Tx } from "../db/client";
 import { nativeLogouts, sessions, staffRevisions, users, type StaffPolicy } from "../db/schema";
 
@@ -86,7 +86,7 @@ export async function nativeProof(
   onFailure?: (reason: "expired" | "access_denied" | "unavailable") => void,
 ) {
   try {
-    if (!token || decodeProtectedHeader(token).alg !== "RS256") return null;
+    if (!token || !acceptedAlgorithm(token)) return null;
     const { sid, auth_time } = login.parse(claims);
     if (config().IAM_BUNDLED) {
       const { iat, exp } = z.object({ iat: z.int().positive(), exp: z.int().positive() }).parse(claims);

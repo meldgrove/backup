@@ -1,5 +1,6 @@
 import { isIP } from "node:net";
 import { z } from "zod";
+import { parseKeys } from "./core/envelope";
 
 /**
  * Settings from the environment. Read them only through `config()`; blank
@@ -62,7 +63,7 @@ const schema = z
     DATABASE_STATEMENT_TIMEOUT_SECONDS: withDefault(z.coerce.number().int().min(0).max(86_400), 60),
     /** Signs sessions. At least 32 characters. */
     AUTH_SECRET: z.string().min(32),
-    /** Encrypts stored secrets (S3 keys, the repository password, source keys). 32 bytes, base64. */
+    /** Encrypts stored secrets (S3 keys, the repository password, source keys). 32 bytes, base64; several separated by commas: the first encrypts, all decrypt. */
     ENCRYPTION_KEY: z.string().min(1),
     LOG_LEVEL: withDefault(z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]), "info"),
     /**
@@ -220,7 +221,7 @@ const schema = z
     // A copied .env.example sets NODE_ENV=development: an https address counts too.
     const deployed = value.NODE_ENV === "production" || /^https:/i.test(value.APP_URL);
     for (const key of ["AUTH_SECRET", "ENCRYPTION_KEY"] as const) {
-      if (deployed && EXAMPLE_SECRETS.has(value[key])) {
+      if (deployed && value[key].split(",").some((item) => EXAMPLE_SECRETS.has(item.trim()))) {
         ctx.addIssue({
           code: "custom",
           path: [key],
@@ -228,7 +229,9 @@ const schema = z
         });
       }
     }
-    if (Buffer.from(value.ENCRYPTION_KEY, "base64").length !== 32) {
+    try {
+      parseKeys(value.ENCRYPTION_KEY);
+    } catch {
       ctx.addIssue({ code: "custom", path: ["ENCRYPTION_KEY"], message: "Must be 32 bytes, base64-encoded" });
     }
     try {

@@ -41,7 +41,7 @@ it("saves MailerLite credentials, restores an opted-out subscriber and publishes
   const url = `/api/v1/sources/${id}`;
   const db = getDb();
   const encrypted = (await getSourceRow(db, id)).secrets.accessToken;
-  expect(encrypted).toMatch(/^v1:/);
+  expect(encrypted).toMatch(/^v2:/);
   expect((await request("PUT", url, { userId, body: input })).status).toBe(200);
   expect((await getSourceRow(db, id)).secrets.accessToken).toBe(encrypted);
 

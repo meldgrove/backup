@@ -8,7 +8,7 @@ import { envelope, EnvelopeError, FORMATS, parseKeys } from "./envelope";
  * later one writes it: until then a rollback would leave credentials that
  * the older release cannot read.
  */
-const secrets = envelope(FORMATS, "v1");
+const secrets = envelope(FORMATS, "v2");
 const keys = () => parseKeys(config().ENCRYPTION_KEY);
 
 /** Encrypts a stored credential with the first key of ENCRYPTION_KEY. */

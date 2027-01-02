@@ -9,16 +9,8 @@ import { activeRunOf, createRun, lockClaims } from "../runs/service";
 import { partialTag, repositoryUrl, sourceTag } from "../restic/restic";
 import { openRepository, readTarget } from "../target/target";
 import { queueForget } from "../worker/maintenance";
-import { testGithub } from "./github";
-import { testGmail } from "./gmail";
-import { testDrive } from "./google-drive";
-import { testHubSpot } from "./hubspot";
-import { testMailerLite } from "./mailerlite";
-import { testNotion } from "./notion";
+import { localKind } from "./kinds";
 import { removeOutline } from "./outline";
-import { testPersonio } from "./personio";
-import { testS3Bucket } from "./s3-bucket";
-import { testTally } from "./tally";
 import { getSourceRow } from "./service";
 
 /*
@@ -78,15 +70,8 @@ export async function startBackup(db: DbOrTx, id: string, actor: Actor) {
 /** Can the app reach the source, and how much is there? App sources: has the agent asked lately? */
 export async function testSource(db: DbOrTx, id: string): Promise<SourceTest> {
   const row = await getSourceRow(db, id);
-  if (row.kind === "google_drive") return testDrive(row);
-  if (row.kind === "gmail") return testGmail(row);
-  if (row.kind === "tally") return testTally(row);
-  if (row.kind === "notion") return testNotion(row);
-  if (row.kind === "personio") return testPersonio(row);
-  if (row.kind === "s3_bucket") return testS3Bucket(row);
-  if (row.kind === "github") return testGithub(row);
-  if (row.kind === "hubspot") return testHubSpot(row);
-  if (row.kind === "mailerlite") return testMailerLite(row);
+  const local = localKind(row);
+  if (local) return local.test(row);
   const seen = row.agentLastSeenAt;
   const fresh = seen && Date.now() - seen.getTime() < 10 * 60_000;
   return {

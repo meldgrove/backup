@@ -37,10 +37,11 @@ apps/server/src/
   auth/            Better Auth, the admin check at sign-in
   restic/          the restic program: backup, snapshots, dump, forget, prune, check
   target/          the bucket and repository (target.ts), the bucket's protection settings
-  sources/         sources (service.ts; manage.ts: delete, test, back up now), schedules
-                   and status, the agents' uploads
-                   (agent.ts), Google Drive and S3 buckets (rclone), GitHub (git), Gmail,
-                   HubSpot, MailerLite, Notion, Tally and Personio (their APIs)
+  sources/         sources (service.ts; manage.ts: delete, test, back up now; kinds.ts: how
+                   the worker backs up and tests each kind), schedules and status, the
+                   agents' uploads (agent.ts), Google Drive and S3 buckets (rclone),
+                   GitHub (git), Gmail, HubSpot, MailerLite, Notion, Tally and Personio
+                   (their APIs)
   runs/            runs: create, log, finish, cancel, end the runs a restart interrupted
   worker/          planning runs, executing them one at a time, the daily upkeep
   alerts/          email and Slack alerts and the heartbeat

@@ -277,82 +277,6 @@ describe("backups through an outline, with the real restic", () => {
     await expectEmptyCopy({ "1.txt": 10, "2.txt": 10, "3.txt": 10 });
   });
 
-  it("forgets the parts an earlier run left behind, also without its manifest", async () => {
-    const files = { "a.txt": { content: "version 1", time: "2026-11-01T10:00:00Z" } };
-    const fake = fakeSource(files);
-    await run(fake.source);
-    const manifest = path.join(outlineStateDir(sourceId), "manifest.ndjson");
-    const partials = async () => JSON.parse((await readFile(manifest, "utf8")).split("\n")[0]!).partials;
-    expect(await partials()).toBe(false);
-
-    const leavePart = () =>
-      backupOutlineDirectory(repository, {
-        tag: partialTag(sourceId),
-        directory: stagingDir(sourceId),
-        parent: null,
-        onRead: () => undefined,
-      });
-    // A run that stopped after saving a part leaves its snapshot, and the mark in the manifest.
-    await leavePart();
-    const [header, ...lines] = (await readFile(manifest, "utf8")).split("\n");
-    await writeFile(
-      manifest,
-      [JSON.stringify({ ...JSON.parse(header!), partials: true }), ...lines].join("\n"),
-    );
-    await run(fake.source);
-    expect(await listSnapshots(repository, partialTag(sourceId))).toEqual([]);
-    expect(await partials()).toBe(false);
-
-    // One the bucket did not list while a run forgot its parts: the manifest knows of none.
-    await leavePart();
-    expect(await partials()).toBe(false);
-    await run(fake.source);
-    expect(await listSnapshots(repository, partialTag(sourceId))).toEqual([]);
-
-    // Without a manifest, nothing says whether there are any.
-    await leavePart();
-    await rm(outlineStateDir(sourceId), { recursive: true });
-    await rm(stagingDir(sourceId), { recursive: true });
-    await run(fake.source);
-    expect(await listSnapshots(repository, partialTag(sourceId))).toEqual([]);
-    expect(await listSnapshots(repository, sourceTag(sourceId))).toHaveLength(4);
-  });
-
-  it("downloads everything again after a first backup that restic failed", async () => {
-    const files = { "a.txt": { content: "version 1", time: "2026-11-01T10:00:00Z" } };
-    const fake = fakeSource(files);
-    const working = repository;
-    repository = { ...working, password: "wrong" };
-    await expect(run(fake.source)).rejects.toThrow();
-    repository = working;
-    // Changed since, with the same size and time: what the failed run left must not pass for it.
-    files["a.txt"] = { content: "version 2", time: "2026-11-01T10:00:00Z" };
-    const result = await run(fake.source);
-    expect(await contentOf(result.snapshotId, "a.txt")).toBe("version 2");
-  });
-
-  it("downloads everything again after a first backup that stopped right after its download", async () => {
-    // No time in the source, and the same size: only the manifest tells the old content apart.
-    let content = "old";
-    const stop = new AbortController();
-    const source: OutlineSource = {
-      list: async () => ({
-        items: [{ path: "a.txt", version: content, size: content.length, modTime: null }],
-      }),
-      async fetch(_items, root) {
-        await writeFile(path.join(root, "a.txt"), content);
-        stop.abort();
-        return [];
-      },
-    };
-    await expect(
-      backupOutline({ sourceId, repository, source, signal: stop.signal, log: async () => undefined }),
-    ).rejects.toThrow();
-    content = "new";
-    const result = await run(source);
-    expect(await contentOf(result.snapshotId, "a.txt")).toBe("new");
-  });
-
   it("keeps a file's earlier version when its download fails, and leaves out a new one", async () => {
     const files = { "a.txt": { content: "version 1", time: "2026-11-01T10:00:00Z" } };
     const fake = fakeSource(files);
@@ -445,46 +369,6 @@ describe("backups through an outline, with the real restic", () => {
     const second = await run(fake.source);
     expect(await contentOf(second.snapshotId, "people/7/contract.pdf")).toBe("contract");
   });
-
-  it.each(["stopped during its download", "failed right after its download"])(
-    "takes over a copy from before outlines again when a run %s",
-    async (how) => {
-      const root = stagingDir(sourceId);
-      await mkdir(path.join(root, "people/7"), { recursive: true });
-      await writeFile(path.join(root, "people/7/contract.pdf"), "contract");
-      const fake = fakeSource({ "a.txt": { content: "a", time: "2026-11-01T10:00:00Z" } });
-      fake.setExtra({ keep: (file) => file.startsWith("people/7/") });
-      const stop = new AbortController();
-      const broken: OutlineSource = {
-        ...fake.source,
-        async fetch(items, directory) {
-          const failures = await fake.source.fetch(items, directory);
-          if (how.startsWith("stopped")) stop.abort();
-          // The run reads the time once more when it takes the downloaded file.
-          else
-            Object.defineProperty(items[0], "modTime", {
-              get: () => {
-                throw new Error("broken");
-              },
-            });
-          return failures;
-        },
-      };
-      await expect(
-        backupOutline({
-          sourceId,
-          repository,
-          source: broken,
-          signal: stop.signal,
-          log: async () => undefined,
-        }),
-      ).rejects.toThrow(how.startsWith("stopped") ? "aborted" : "broken");
-      // The folder's listing fails again: its file is only in the copy.
-      const result = await run(fake.source);
-      expect(await contentOf(result.snapshotId, "people/7/contract.pdf")).toBe("contract");
-      expect(await contentOf(result.snapshotId, "a.txt")).toBe("a");
-    },
-  );
 
   it("downloads everything again when the last snapshot is gone", async () => {
     const fake = fakeSource({ "a.txt": { content: "content", time: "2026-11-01T10:00:00Z" } });

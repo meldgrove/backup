@@ -1,22 +1,20 @@
 import { once } from "node:events";
+import { createReadStream, createWriteStream, type Stats } from "node:fs";
 import {
-  closeSync,
-  createReadStream,
-  createWriteStream,
-  ftruncateSync,
-  futimesSync,
-  lstatSync,
-  openSync,
-  opendirSync,
-  rmdirSync,
-  rmSync,
-  utimesSync,
-  type Stats,
-} from "node:fs";
-import { lstat, mkdir, readdir, rename, rm, statfs, writeFile } from "node:fs/promises";
+  lstat,
+  mkdir,
+  opendir,
+  readdir,
+  rename,
+  rm,
+  rmdir,
+  statfs,
+  truncate,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import path from "node:path";
 import readline from "node:readline";
-import { setImmediate as nextTurn } from "node:timers/promises";
 import type { RunStats } from "@backup/shared/api/runs";
 import { config } from "../config";
 import {
@@ -248,43 +246,20 @@ async function writeManifest(sourceId: string, manifest: Manifest) {
   const file = manifestFile(sourceId);
   const temporary = `${file}.tmp`;
   const stream = createWriteStream(temporary, { flush: true });
+  const write = async (line: string) => {
+    if (!stream.write(`${line}\n`)) await once(stream, "drain");
+  };
   const { entries, ...header } = manifest;
-  // In chunks: one write per line takes most of the time of a long list.
-  let chunk = `${JSON.stringify({ format: MANIFEST_FORMAT, ...header })}\n`;
+  await write(JSON.stringify({ format: MANIFEST_FORMAT, ...header }));
   for (const [item, entry] of entries) {
-    chunk += `${JSON.stringify([item, entry.version, entry.size, entry.mtime])}\n`;
-    if (chunk.length < 256 * 1024) continue;
-    if (!stream.write(chunk)) await once(stream, "drain");
-    chunk = "";
+    await write(JSON.stringify([item, entry.version, entry.size, entry.mtime]));
   }
-  stream.end(chunk);
+  stream.end();
   await once(stream, "close");
   await rename(temporary, file);
 }
 
 /* ---------- Files ---------- */
-
-/*
- * The copy can hold hundreds of thousands of files, and each run looks at
- * every one. A promise per call costs about ten times the call itself, so
- * the loops over the copy use the synchronous calls, in slices: between two
- * slices, the process does its other work (the web app, cancellations).
- */
-const SLICE_MS = 10;
-
-/** `if (slice.over()) await slice.next()` inside a loop of synchronous calls. */
-function slices(signal: AbortSignal) {
-  let end = performance.now() + SLICE_MS;
-  return {
-    over: () => performance.now() >= end,
-    async next() {
-      await nextTurn();
-      signal.throwIfAborted();
-      end = performance.now() + SLICE_MS;
-    },
-  };
-}
-type Slices = ReturnType<typeof slices>;
 
 type LocalFile = { size: number; mtimeMs: number; blocks: number };
 
@@ -301,40 +276,27 @@ const matches = (local: LocalFile | undefined, entry: Entry) =>
 /** Holds content: an empty file of this size would take no blocks. */
 const hasContent = (local: LocalFile) => local.size === 0 || local.blocks > 0;
 
-function statFile(file: string): LocalFile | undefined {
-  try {
-    const stats = lstatSync(file, { throwIfNoEntry: false });
-    return stats?.isFile() ? localOf(stats) : undefined;
-  } catch {
-    return undefined;
-  }
+async function statFile(file: string): Promise<LocalFile | undefined> {
+  const stats = await lstat(file).catch(() => null);
+  return stats?.isFile() ? localOf(stats) : undefined;
 }
 
 /** Times in whole seconds: Node sets fractions of a second inexactly, and restic compares to the nanosecond. */
 const wholeSeconds = (ms: number) => Math.floor(ms / 1000);
 
-/**
- * Empties a file, keeping its size and time: what restic compares with the
- * parent. Returns the file as it is then, or null when it is not the entry's.
- */
-function empty(file: string, entry: Entry): LocalFile | null {
-  const descriptor = openSync(file, "r+");
-  try {
-    ftruncateSync(descriptor, 0);
-    ftruncateSync(descriptor, entry.size);
-    futimesSync(descriptor, entry.mtime, entry.mtime);
-  } finally {
-    closeSync(descriptor);
-  }
-  const local = statFile(file);
-  return local && matches(local, entry) ? local : null;
+/** Empties a file, keeping its size and time: what restic compares with the parent. */
+async function empty(file: string, entry: Entry): Promise<boolean> {
+  await truncate(file, 0);
+  await truncate(file, entry.size);
+  await utimes(file, entry.mtime, entry.mtime);
+  return matches(await statFile(file), entry);
 }
 
 /** Puts back an entry's empty file (its download failed: the snapshot keeps the earlier version). */
 async function restoreEmpty(file: string, entry: Entry): Promise<boolean> {
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, "");
-  return empty(file, entry) !== null;
+  return empty(file, entry);
 }
 
 /**
@@ -347,38 +309,24 @@ async function sweep(
   relative: string,
   visit: (item: string, local: LocalFile) => boolean,
   wanted: Set<string>,
-  slice: Slices,
+  signal: AbortSignal,
 ): Promise<boolean> {
   let isEmpty = true;
-  const entries = opendirSync(directory, { bufferSize: 512 });
-  try {
-    for (let dirent = entries.readSync(); dirent; dirent = entries.readSync()) {
-      if (slice.over()) await slice.next();
-      const item = relative ? `${relative}/${dirent.name}` : dirent.name;
-      const file = `${directory}/${dirent.name}`;
-      if (dirent.isDirectory()) {
-        const emptied = await sweep(file, item, visit, wanted, slice);
-        if (emptied && !wanted.has(item)) rmdirSync(file);
-        else isEmpty = false;
-        continue;
-      }
-      const stats = dirent.isFile() ? lstatSync(file) : null;
-      if (stats?.isFile() && visit(item, localOf(stats))) isEmpty = false;
-      else rmSync(file, { force: true });
+  for await (const dirent of await opendir(directory)) {
+    signal.throwIfAborted();
+    const item = relative ? `${relative}/${dirent.name}` : dirent.name;
+    const file = path.join(directory, dirent.name);
+    if (dirent.isDirectory()) {
+      const emptied = await sweep(file, item, visit, wanted, signal);
+      if (emptied && !wanted.has(item)) await rmdir(file);
+      else isEmpty = false;
+      continue;
     }
-  } finally {
-    entries.closeSync();
+    const stats = dirent.isFile() ? await lstat(file) : null;
+    if (stats?.isFile() && visit(item, localOf(stats))) isEmpty = false;
+    else await rm(file, { force: true });
   }
   return isEmpty;
-}
-
-/** The path, or a folder above it, is in `paths`. */
-export function isWithin(item: string, paths: ReadonlySet<string>): boolean {
-  if (paths.has(item)) return true;
-  for (let slash = item.lastIndexOf("/"); slash > 0; slash = item.lastIndexOf("/", slash - 1)) {
-    if (paths.has(item.slice(0, slash))) return true;
-  }
-  return false;
 }
 
 /* ---------- Parts ---------- */
@@ -434,7 +382,7 @@ async function openManifest(
   repository: Repository,
   log: (line: string) => Promise<void>,
   signal: AbortSignal,
-): Promise<{ manifest: Manifest; adopt: boolean; leftovers: boolean }> {
+): Promise<{ manifest: Manifest; adopt: boolean }> {
   const fresh = (): Manifest => ({
     parent: null,
     repository: repository.url,
@@ -445,11 +393,9 @@ async function openManifest(
   const found = await readManifest(sourceId);
   if (found === null) {
     // No manifest: the copy, if any, is one from before outlines, with every file's content.
-    // Nothing says whether an earlier run left parts behind either: the run looks for them.
-    return { manifest: fresh(), adopt: (await readdir(root)).length > 0, leftovers: true };
+    return { manifest: fresh(), adopt: (await readdir(root)).length > 0 };
   }
   let reason: string | null = null;
-  let leftovers = found === "unreadable" || found.partials;
   if (found === "unreadable") reason = "The list of the local copy is damaged";
   else if (found.repository !== repository.url) reason = "The target changed";
   else if (found.root !== root) reason = "The data folder moved";
@@ -458,8 +404,6 @@ async function openManifest(
     if (!snapshots.some((snapshot) => snapshot.id === found.parent)) {
       reason = "The last snapshot is no longer in the repository";
     }
-    // Also one the bucket did not list when an earlier run forgot its parts.
-    leftovers ||= snapshots.some((snapshot) => snapshot.tags.includes(partialTag(sourceId)));
   }
   if (reason) {
     await log(`${reason}: downloading everything again`);
@@ -467,9 +411,9 @@ async function openManifest(
     // Parts of an earlier run may still be there: the run forgets them.
     const manifest = { ...fresh(), partials: true };
     await writeManifest(sourceId, manifest);
-    return { manifest, adopt: false, leftovers: true };
+    return { manifest, adopt: false };
   }
-  return { manifest: found as Manifest, adopt: false, leftovers };
+  return { manifest: found as Manifest, adopt: false };
 }
 
 /** Removes the snapshots in between of earlier parts; a failure only costs space until the next run. */
@@ -522,7 +466,7 @@ async function backupThroughOutline(options: BackupOptions): Promise<OutlineResu
   const { sourceId, repository, signal, log } = options;
   const root = stagingDir(sourceId);
   await mkdir(root, { recursive: true });
-  const { manifest, adopt, leftovers } = await openManifest(sourceId, root, repository, log, signal);
+  const { manifest, adopt } = await openManifest(sourceId, root, repository, log, signal);
   // The manifest keeps every file of the parent snapshot until a checked snapshot replaces it;
   // `entries` are those the copy still holds as they are there (empty, with their size and time).
   const entries = new Map(manifest.entries);
@@ -565,7 +509,6 @@ async function backupThroughOutline(options: BackupOptions): Promise<OutlineResu
     await log(`Skipped ${skipped} file(s)${size}, as the source's settings say`);
   }
 
-  const slice = slices(signal);
   // The copy as it is: files that are neither listed nor kept go (removed in the source, or left over).
   const local = new Map<string, LocalFile>();
   const wanted = new Set<string>();
@@ -585,7 +528,7 @@ async function backupThroughOutline(options: BackupOptions): Promise<OutlineResu
       return false;
     },
     wanted,
-    slice,
+    signal,
   );
   for (const [item, entry] of entries) {
     const stays = items.has(item) || keep(item);
@@ -604,19 +547,17 @@ async function backupThroughOutline(options: BackupOptions): Promise<OutlineResu
   if (adopt) {
     // A copy from before outlines: kept files (their listing failed) stay, with an unknown version.
     for (const [item, file] of local) {
-      if (slice.over()) await slice.next();
       if (items.has(item)) continue;
       const mtime = wholeSeconds(file.mtimeMs);
-      utimesSync(path.join(root, item), mtime, mtime);
+      await utimes(path.join(root, item), mtime, mtime);
       adopted.set(item, { version: "", size: file.size, mtime });
     }
   }
   for (const item of items.values()) {
-    if (slice.over()) await slice.next();
     const entry = entries.get(item.path);
     const file = local.get(item.path);
     if (entry && entry.version === item.version && matches(file, entry)) {
-      if (file!.size > 0 && file!.blocks > 0 && !empty(path.join(root, item.path), entry)) {
+      if (file!.size > 0 && file!.blocks > 0 && !(await empty(path.join(root, item.path), entry))) {
         entries.delete(item.path);
         downloads.push(item);
       }
@@ -634,7 +575,7 @@ async function backupThroughOutline(options: BackupOptions): Promise<OutlineResu
       (item.modTime === null || Math.abs(item.modTime.getTime() - file.mtimeMs) < 1)
     ) {
       const mtime = wholeSeconds(item.modTime?.getTime() ?? file.mtimeMs);
-      utimesSync(path.join(root, item.path), mtime, mtime);
+      await utimes(path.join(root, item.path), mtime, mtime);
       adopted.set(item.path, { version: item.version, size: file.size, mtime });
       continue;
     }
@@ -662,28 +603,14 @@ async function backupThroughOutline(options: BackupOptions): Promise<OutlineResu
   let failedCount = 0;
   let last: BackupResult | null = null;
   const totals = { bytesAdded: 0, filesNew: 0, filesChanged: 0 };
-  /** Saves that snapshots with the partial tag may be left behind from now on. */
-  const expectPartials = async () => {
-    if (manifest.partials) return;
-    manifest.partials = true;
-    await writeManifest(sourceId, manifest);
-  };
   for (const [index, part] of parts.entries()) {
     signal.throwIfAborted();
     const isLast = index === parts.length - 1;
     // Files with content in this part, and their entries once a snapshot holds them.
     const pending = new Map<string, Entry>(index === 0 ? adopted : []);
 
-    // Before the first download: a run that stops from here on leaves files with content, which the
-    // next run must not take for a copy from before outlines. While taking over such a copy, only
-    // right before the snapshot: until then the next run must be able to take it over again.
-    if (!adopt) await expectPartials();
-
     // A changed file's empty version goes first: a file there after the download has its new content.
-    for (const item of part) {
-      if (slice.over()) await slice.next();
-      rmSync(path.join(root, item.path), { force: true });
-    }
+    for (const item of part) await rm(path.join(root, item.path), { force: true });
     const fetchable: OutlineItem[] = [];
     for (const item of part) {
       if (item.content === undefined) {
@@ -711,15 +638,14 @@ async function backupThroughOutline(options: BackupOptions): Promise<OutlineResu
       else errors.push(failure.message);
     }
     for (const item of part) {
-      if (slice.over()) await slice.next();
       const file = path.join(root, item.path);
-      const found = statFile(file);
+      const found = await statFile(file);
       if (found) {
         let mtime = wholeSeconds(item.modTime?.getTime() ?? found.mtimeMs);
         // Changed within the same second, with the same size: restic would keep the parent's version.
         const before = manifest.entries.get(item.path);
         if (before && before.size === found.size && before.mtime === mtime) mtime += 1;
-        utimesSync(file, mtime, mtime);
+        await utimes(file, mtime, mtime);
         pending.set(item.path, { version: item.version, size: found.size, mtime });
         continue;
       }
@@ -737,7 +663,10 @@ async function backupThroughOutline(options: BackupOptions): Promise<OutlineResu
 
     // Each snapshot is saved as a part first, and becomes the source's only once checked: one
     // that a restart or a failed check leaves behind is forgotten with the parts.
-    await expectPartials();
+    if (!manifest.partials) {
+      manifest.partials = true;
+      await writeManifest(sourceId, manifest);
+    }
     await log(isLast ? "Saving the snapshot" : `Saving part ${index + 1} of ${parts.length}`);
     const read: string[] = [];
     const result = await backupOutlineDirectory(repository, {
@@ -763,15 +692,11 @@ async function backupThroughOutline(options: BackupOptions): Promise<OutlineResu
     }
     for (const [item, entry] of pending) entries.set(item, entry);
     // Files and folders restic could not read are not in the snapshot.
-    const unreadable = new Set(
-      result.unreadable
-        .filter((file) => file.startsWith(`${root}/`))
-        .map((file) => file.slice(root.length + 1)),
-    );
-    if (unreadable.size > 0) {
-      // `entries` holds the pending files too, since just now.
-      for (const known of entries.keys()) {
-        if (!isWithin(known, unreadable)) continue;
+    for (const file of result.unreadable) {
+      if (!file.startsWith(`${root}/`)) continue;
+      const item = file.slice(root.length + 1);
+      for (const known of [...entries.keys(), ...pending.keys()]) {
+        if (known !== item && !known.startsWith(`${item}/`)) continue;
         entries.delete(known);
         pending.delete(known);
         await rm(path.join(root, known), { force: true });
@@ -786,9 +711,6 @@ async function backupThroughOutline(options: BackupOptions): Promise<OutlineResu
           signal,
         )
       : result.snapshotId;
-    // Without leftovers of an earlier run and with a single part, whose tag just changed, no
-    // snapshot with the partial tag is left to look for.
-    if (isLast && parts.length === 1 && !leftovers) manifest.partials = false;
     manifest.parent = snapshotId;
     manifest.entries = new Map(entries);
     await writeManifest(sourceId, manifest);
@@ -801,19 +723,19 @@ async function backupThroughOutline(options: BackupOptions): Promise<OutlineResu
 
     let sparse = true;
     for (const [item, entry] of pending) {
-      if (slice.over()) await slice.next();
+      signal.throwIfAborted();
       const file = path.join(root, item);
-      const emptied = empty(file, entry);
-      if (!emptied) {
+      if (!(await empty(file, entry))) {
         entries.delete(item);
-        rmSync(file, { force: true });
-      } else if (entry.size > 0 && emptied.blocks > 0) sparse = false;
+        await rm(file, { force: true });
+        continue;
+      }
+      if (entry.size > 0 && ((await statFile(file))?.blocks ?? 0) > 0) sparse = false;
     }
     if (!sparse) await log("The data volume keeps no empty files sparse: the local copy takes room");
   }
 
   if (manifest.partials) await forgetPartials(sourceId, repository, manifest, log, signal);
-  signal.throwIfAborted();
   if (failedCount > 0 && entries.size === 0) {
     // Not one file is saved (a key that may only list, a full disk): that is no backup.
     for (const error of errors.slice(0, 20)) await log(error);

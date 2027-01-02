@@ -675,20 +675,17 @@ export function dumpSnapshot(
 }
 
 /**
- * Applies a source's retention, per tag; the newest snapshot always stays.
- * restic picks the snapshots in a dry run; `beforeForget` learns their IDs
- * before they are forgotten. Returns the IDs.
+ * The snapshots a retention no longer keeps (`restic forget --dry-run`), for
+ * all these tags at once: restic applies the policy to each tag by itself
+ * (`--group-by tags`), and the newest snapshot of each always stays.
  */
-export async function forgetByPolicy(
+export async function expiredSnapshots(
   repository: Repository,
-  options: {
-    tag: string;
-    retention: Retention;
-    signal?: AbortSignal;
-    beforeForget?: (ids: string[]) => Promise<void>;
-  },
+  options: { tags: string[]; retention: Retention; signal?: AbortSignal },
 ): Promise<string[]> {
   const { retention } = options;
+  // Without a tag, restic would take every snapshot of the repository.
+  if (options.tags.length === 0) return [];
   const result = await runOrThrow(
     repository,
     [
@@ -696,8 +693,7 @@ export async function forgetByPolicy(
       "--dry-run",
       "--no-lock",
       "--json",
-      "--tag",
-      options.tag,
+      ...options.tags.flatMap((tag) => ["--tag", tag]),
       "--group-by",
       "tags",
       "--keep-last",
@@ -717,18 +713,18 @@ export async function forgetByPolicy(
     { signal: options.signal },
   );
   const groups = JSON.parse(result.stdout.trim() || "[]") as { remove?: { id: string }[] | null }[];
-  const ids = groups.flatMap((group) => (group.remove ?? []).map((snapshot) => snapshot.id));
-  await options.beforeForget?.(ids);
-  await forgetSnapshots(repository, ids, options.signal);
-  return ids;
+  return groups.flatMap((group) => (group.remove ?? []).map((snapshot) => snapshot.id));
 }
+
+/** Snapshots one restic process forgets. */
+export const FORGET_BATCH = 100;
 
 /** Forgets the given snapshots (a deleted source's); the next prune removes their data. */
 export async function forgetSnapshots(repository: Repository, ids: string[], signal?: AbortSignal) {
-  for (let index = 0; index < ids.length; index += 100) {
+  for (let index = 0; index < ids.length; index += FORGET_BATCH) {
     await runOrThrow(
       repository,
-      ["forget", "--retry-lock", "30m", ...ids.slice(index, index + 100)],
+      ["forget", "--retry-lock", "30m", ...ids.slice(index, index + FORGET_BATCH)],
       "The snapshots could not be removed",
       { signal },
     );

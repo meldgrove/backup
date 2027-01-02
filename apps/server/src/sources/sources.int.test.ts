@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_RETENTION } from "@backup/shared/api/schedule";
 import { getDb } from "../db/client";
-import { sources } from "../db/schema";
+import { runs, sources } from "../db/schema";
 import { backupOutlineDirectory, listSnapshots, sourceTag } from "../restic/restic";
 import { openRepository } from "../target/target";
 import { forgetDeletedSources } from "../worker/maintenance";
@@ -59,6 +59,50 @@ describe("sources", () => {
       expect(item).toMatchObject({ id, name: "Tickets", agent: null, config: null });
     }
     expect((await request("GET", "/api/v1/runs", { userId })).status).toBe(200);
+  });
+
+  it("shows each source's newest run and newest finished run, and logs only on the run's page", async () => {
+    const admin = await createUser({ isSuperadmin: true });
+    const ids: string[] = [];
+    for (const name of ["Tickets", "Wiki", "New"]) {
+      const created = await request("POST", "/api/v1/sources", {
+        userId: admin.id,
+        body: { kind: "app", name, schedule, retention: DEFAULT_RETENTION },
+      });
+      ids.push(created.body.source.id as string);
+    }
+    const run = (source: number, status: string, minute: number) => ({
+      kind: "backup",
+      sourceId: ids[source]!,
+      trigger: "schedule",
+      status,
+      queuedAt: new Date(Date.UTC(2026, 10, 1, 2, minute)),
+      log: [`line of ${minute}`],
+    });
+    const saved = await getDb()
+      .insert(runs)
+      .values([
+        run(0, "succeeded", 1),
+        run(0, "failed", 2),
+        run(0, "cancelled", 3),
+        run(0, "running", 4),
+        run(1, "warning", 5),
+      ])
+      .returning({ id: runs.id });
+    const list = await request("GET", "/api/v1/sources", { userId: admin.id });
+    const shown = ids.map((id) => list.body.items.find((item: { id: string }) => item.id === id));
+    expect(shown.map((item) => [item.lastRun?.id, item.lastFinishedRun?.id])).toEqual([
+      [saved[3]!.id, saved[1]!.id],
+      [saved[4]!.id, saved[4]!.id],
+      [undefined, undefined],
+    ]);
+    const history = await request("GET", "/api/v1/runs", { userId: admin.id });
+    expect(history.body.items.map((item: { id: string }) => item.id)).toEqual(
+      saved.map((item) => item.id).reverse(),
+    );
+    expect(JSON.stringify([list.body, history.body])).not.toContain("line of");
+    const page = await request("GET", `/api/v1/runs/${saved[0]!.id}`, { userId: admin.id });
+    expect(page.body).toMatchObject({ sourceName: "Tickets", status: "succeeded", log: ["line of 1"] });
   });
 
   it("keeps a custom retention and reads one saved before the last and hourly counts as 0", async () => {

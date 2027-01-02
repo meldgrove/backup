@@ -71,6 +71,18 @@ describe("the worker", () => {
     expect(expired!.error).toMatch(/did not ask for the job/);
   });
 
+  it("claims nothing when it is stopped while it looks for work", async () => {
+    const [queued] = await getDb()
+      .insert(runs)
+      .values({ kind: "self", sourceId: null, trigger: "manual" })
+      .returning();
+    const stop = new AbortController();
+    const step = executeNext(getDb(), stop.signal);
+    stop.abort();
+    expect(await step).toBe(false);
+    expect(await getDb().select().from(runs)).toEqual([queued]);
+  });
+
   it("backs up its own database, then runs the upkeep", async () => {
     const admin = await createUser({ isSuperadmin: true });
     await setUpTarget(admin);

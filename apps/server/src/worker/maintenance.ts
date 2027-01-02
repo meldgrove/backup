@@ -1,4 +1,9 @@
-import { DEFAULT_RETENTION, retentionOf } from "@backup/shared/api/schedule";
+import {
+  DEFAULT_RETENTION,
+  retentionOf,
+  type Retention,
+  type RetentionInput,
+} from "@backup/shared/api/schedule";
 import { config } from "../config";
 import type { Db, DbOrTx } from "../db/client";
 import { sources, type runs } from "../db/schema";
@@ -6,7 +11,8 @@ import { readSetting, updateSetting, writeSetting } from "../core/settings";
 import { appendLog, type RunOutcome } from "../runs/service";
 import {
   checkRepository,
-  forgetByPolicy,
+  expiredSnapshots,
+  FORGET_BATCH,
   forgetSnapshots,
   listSnapshots,
   prune,
@@ -53,6 +59,56 @@ export async function forgetDeletedSources(db: DbOrTx, repository: Repository, s
     } catch (error) {
       if (signal?.aborted) throw error;
       problems.push(`Forgetting the snapshots of a deleted source: ${(error as Error).message}`);
+    }
+  }
+  return problems;
+}
+
+/**
+ * Forgets what each source's retention no longer keeps. Every restic process
+ * opens the repository in the bucket anew, so sources with the same
+ * retention share one, and all expired snapshots are forgotten together.
+ * Returns the problems; one policy's failure does not hold back the others.
+ */
+export async function applyRetention(
+  db: DbOrTx,
+  repository: Repository,
+  tagged: { tag: string; name: string; retention: RetentionInput }[],
+  signal?: AbortSignal,
+): Promise<string[]> {
+  const problems: string[] = [];
+  const policies = new Map<string, { retention: Retention; tags: string[]; names: string[] }>();
+  for (const { tag, name, retention: input } of tagged) {
+    const retention = retentionOf(input);
+    const { last, hourly, daily, weekly, monthly, yearly } = retention;
+    const key = [last, hourly, daily, weekly, monthly, yearly].join();
+    const policy = policies.get(key) ?? { retention, tags: [], names: [] };
+    policy.tags.push(tag);
+    policy.names.push(name);
+    policies.set(key, policy);
+  }
+  const found = new Set<string>();
+  for (const { retention, tags, names } of policies.values()) {
+    signal?.throwIfAborted();
+    try {
+      for (const id of await expiredSnapshots(repository, { tags, retention, signal })) found.add(id);
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      problems.push(`Retention of ${names.join(", ")}: ${(error as Error).message}`);
+    }
+  }
+  const expired = [...found];
+  for (let index = 0; index < expired.length; index += FORGET_BATCH) {
+    signal?.throwIfAborted();
+    const batch = expired.slice(index, index + FORGET_BATCH);
+    try {
+      // Noted first: an upkeep cut short in between must not miss them later. Only this batch:
+      // prune waits for every snapshot that is not noted.
+      await noteForgotten(db, repository.url, batch);
+      await forgetSnapshots(repository, batch, signal);
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      problems.push(`Retention: ${(error as Error).message}`);
     }
   }
   return problems;
@@ -138,18 +194,17 @@ export async function runMaintenance(
       .select({ id: sources.id, name: sources.name, retention: sources.retention })
       .from(sources);
     await log(`Applying retention to ${all.length} source(s) and this app's own backups`);
-    for (const source of [...all, { id: null, name: "this app", retention: DEFAULT_RETENTION }]) {
-      try {
-        await forgetByPolicy(repository, {
-          tag: source.id ? sourceTag(source.id) : SELF_TAG,
-          retention: retentionOf(source.retention),
-          signal,
-          beforeForget: (ids) => noteForgotten(db, repository.url, ids),
-        });
-      } catch (error) {
-        problems.push(`Retention of ${source.name}: ${(error as Error).message}`);
-      }
-    }
+    problems.push(
+      ...(await applyRetention(
+        db,
+        repository,
+        [
+          ...all.map(({ id, name, retention }) => ({ tag: sourceTag(id), name, retention })),
+          { tag: SELF_TAG, name: "this app", retention: DEFAULT_RETENTION },
+        ],
+        signal,
+      )),
+    );
     signal.throwIfAborted();
 
     // Again, right before prune: a snapshot may have dropped out of the listing meanwhile.

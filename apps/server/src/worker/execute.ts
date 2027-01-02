@@ -82,6 +82,22 @@ export async function claimNextRun(db: Db): Promise<RunRow | null> {
   });
 }
 
+/** The runs the worker executes, not the agents. */
+function ofWorker(db: Db) {
+  const localSources = db.select({ id: sources.id }).from(sources).where(inArray(sources.kind, LOCAL_KINDS));
+  return sql`(${runs.kind} in ('self', 'maintenance') or (${runs.kind} = 'backup' and ${runs.sourceId} in ${localSources}))`;
+}
+
+/** Whether a run of the worker waits or runs: cheap enough to ask every second (idx_runs_active). */
+async function hasWork(db: Db): Promise<boolean> {
+  const [row] = await db
+    .select({ id: runs.id })
+    .from(runs)
+    .where(and(sql`${runs.status} in ('queued', 'running')`, ofWorker(db)))
+    .limit(1);
+  return Boolean(row);
+}
+
 /**
  * Runs that count as running although the worker executes none have lost
  * their process. Run a single worker.
@@ -95,8 +111,7 @@ export async function claimNextRun(db: Db): Promise<RunRow | null> {
  *   its source's next backups.
  */
 export async function failInterruptedRuns(db: Db, cause: "restart" | "lost_end") {
-  const localSources = db.select({ id: sources.id }).from(sources).where(inArray(sources.kind, LOCAL_KINDS));
-  const workerRuns = sql`(${runs.kind} in ('self', 'maintenance') or (${runs.kind} = 'backup' and ${runs.sourceId} in ${localSources}))`;
+  const workerRuns = ofWorker(db);
   if (cause === "restart") {
     const requeued = await endInterruptedRuns(db, workerRuns, "The worker restarted during the run", "lost");
     if (requeued.length > 0) logger.warn({ count: requeued.length }, "runs queued again after a restart");
@@ -238,8 +253,10 @@ export async function executeRun(db: Db, run: RunRow, stop?: AbortSignal) {
 
 /** One step of the worker: claim and execute the next run, if any; none once `stop` is aborted. */
 export async function executeNext(db: Db, stop?: AbortSignal): Promise<boolean> {
-  if (stop?.aborted) return false;
+  if (stop?.aborted || !(await hasWork(db))) return false;
   await failInterruptedRuns(db, "lost_end");
+  // The worker may have stopped meanwhile: the run keeps its place in the queue.
+  if (stop?.aborted) return false;
   const run = await claimNextRun(db);
   if (!run) return false;
   await executeRun(db, run, stop);

@@ -1,0 +1,1 @@
+CREATE INDEX "idx_runs_queued" ON "runs" USING btree ("queued_at");

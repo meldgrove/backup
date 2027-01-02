@@ -7,7 +7,7 @@ import type { AppEnv } from "../http/env";
 import { notFound } from "../http/errors";
 import { idParam, queryOf, requireAdmin } from "../http/middleware";
 import { audit } from "../core/audit";
-import { requestCancel, runDetailView, runView, selectRuns } from "../runs/service";
+import { readRunDetail, requestCancel, runView, selectRuns } from "../runs/service";
 import { queueUpkeep } from "../worker/scheduler";
 import { openRepository } from "../target/target";
 
@@ -36,9 +36,9 @@ router.get("/runs", async (c) => {
 
 router.get("/runs/:id", async (c) => {
   requireAdmin(c);
-  const [row] = await selectRuns(getDb()).where(eq(runs.id, idParam(c)));
-  if (!row) throw notFound("No such run");
-  return c.json(runDetailView(row.run, row.sourceName, row.sourceKind));
+  const run = await readRunDetail(getDb(), idParam(c));
+  if (!run) throw notFound("No such run");
+  return c.json(run);
 });
 
 router.post("/runs/:id/cancel", async (c) => {

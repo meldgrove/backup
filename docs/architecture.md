@@ -47,7 +47,8 @@ summary.
   passed gets a queued run (unless one is queued or running); its next time
   comes from its schedule (a cron expression in `TZ`). The daily upkeep
   queues `self` and `maintenance`.
-- **Executing** (worker, one at a time): Google Drive, S3 bucket,
+- **Executing** (worker, one at a time; it looks for a queued run every
+  second): Google Drive, S3 bucket,
   Personio, GitHub, HubSpot, MailerLite, Gmail, Notion and Tally Forms backups, `self`, and the
   upkeep. The upkeep starts only while no backup runs.
 - **App sources** wait for their agent. A queued run nobody picks up within
@@ -230,10 +231,19 @@ the source's `close` when the backup ends):
    hold them. Only then does the last part's snapshot become the source's
    (`restic tag`, which saves it under a new ID), and the run forgets the
    partial ones; a snapshot a restart or a failed check left behind is
-   forgotten with them by the next run.
+   forgotten with them by the next run. The manifest's `partials` says
+   whether there may be any: a run with a single part and nothing left
+   behind does not look for them. It is written before the first download,
+   so the files of a first run that stops never pass for a copy from before
+   outlines; while such a copy is taken over, only right before the
+   first snapshot, so that the next run can take it over again.
 5. **Empty:** the manifest takes the downloaded files with the new parent
    (written under a temporary name, then renamed), and they are emptied:
    truncated to 0, then to their size, and their time set again.
+
+The loops over the copy use Node's synchronous file calls (a promise per
+call costs about ten times as much), in slices of 10 ms, between which the
+process does its other work.
 
 An entry enters the manifest only once a snapshot holds its file, and the
 manifest keeps every file of the parent until a checked snapshot replaces
@@ -393,6 +403,14 @@ ls-remote` per repository and wiki (six at a time) lists the refs; an
   upload and signature answers trigger downloads. The file ID identifies
   the upload across runs. Signed links stay in memory and downloads use
   neither the API key nor tracing.
+
+## Retention
+
+The upkeep asks restic which snapshots each retention no longer keeps
+(`restic forget --dry-run --group-by tags`), once per distinct retention
+with the tags of all sources that share it, and forgets them together
+(`applyRetention`, at most 100 per process). Every restic process opens the
+repository in the bucket anew, which takes longer than its work here.
 
 ## The target
 

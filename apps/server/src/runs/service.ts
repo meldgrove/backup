@@ -1,4 +1,5 @@
-import { and, desc, eq, inArray, lt, max, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, inArray, lt, max, sql, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { Run, RunDetail, RunKind, RunStats, RunStatus } from "@backup/shared/api/runs";
 import type { DbOrTx } from "../db/client";
 import { runs, sources } from "../db/schema";
@@ -12,8 +13,12 @@ export const SELF_NAME = "Meldgrove Backup";
 export const MAINTENANCE_NAME = "Repository upkeep";
 
 type RunRow = typeof runs.$inferSelect;
+/** A run without its log, which can hold hundreds of lines: only a run's own page shows it. */
+type RunSummary = Omit<RunRow, "log">;
 
-export function runView(row: RunRow, sourceName: string | null, sourceKind: string | null = null): Run {
+const { log: _log, ...summaryColumns } = getTableColumns(runs);
+
+export function runView(row: RunSummary, sourceName: string | null, sourceKind: string | null = null): Run {
   return {
     id: row.id,
     kind: row.kind as RunKind,
@@ -33,16 +38,50 @@ export function runView(row: RunRow, sourceName: string | null, sourceKind: stri
   };
 }
 
-export function runDetailView(row: RunRow, sourceName: string | null, sourceKind: string | null): RunDetail {
-  return { ...runView(row, sourceName, sourceKind), log: row.log };
-}
-
-/** Runs with their source's name and kind. */
+/** Runs with their source's name and kind, without their logs. */
 export function selectRuns(db: DbOrTx) {
   return db
-    .select({ run: runs, sourceName: sources.name, sourceKind: sources.kind })
+    .select({ run: summaryColumns, sourceName: sources.name, sourceKind: sources.kind })
     .from(runs)
     .leftJoin(sources, eq(sources.id, runs.sourceId));
+}
+
+/** A run with its log, and its source's name and kind. */
+export async function readRunDetail(db: DbOrTx, id: string): Promise<RunDetail | null> {
+  const [row] = await db
+    .select({ run: runs, sourceName: sources.name, sourceKind: sources.kind })
+    .from(runs)
+    .leftJoin(sources, eq(sources.id, runs.sourceId))
+    .where(eq(runs.id, id));
+  return row ? { ...runView(row.run, row.sourceName, row.sourceKind), log: row.run.log } : null;
+}
+
+/** The newest backup of each source (with `statuses`, the newest with one of them), without logs. */
+export async function newestBackups(
+  db: DbOrTx,
+  sourceIds: string[],
+  statuses?: RunStatus[],
+): Promise<Map<string, RunSummary>> {
+  // One index lookup per source: the cost does not grow with the history.
+  const candidate = alias(runs, "candidate");
+  const newest = db
+    .select({ id: candidate.id })
+    .from(candidate)
+    .where(
+      and(
+        eq(candidate.sourceId, sources.id),
+        eq(candidate.kind, "backup"),
+        statuses ? inArray(candidate.status, statuses) : undefined,
+      ),
+    )
+    .orderBy(desc(candidate.queuedAt))
+    .limit(1);
+  const ids = db
+    .select({ id: sql<string>`(${newest})` })
+    .from(sources)
+    .where(inArray(sources.id, sourceIds));
+  const rows = await db.select(summaryColumns).from(runs).where(inArray(runs.id, ids));
+  return new Map(rows.map((row) => [row.sourceId!, row]));
 }
 
 export async function createRun(

@@ -5,7 +5,7 @@ import { applyRetention } from "./maintenance";
 const calls = vi.hoisted(() => ({
   noted: [] as number[],
   forgotten: [] as number[],
-  expired: [] as string[],
+  expired: [] as { id: string; tags: string[] }[],
 }));
 vi.mock("./listed-snapshots", () => ({
   noteForgotten: async (_db: unknown, _url: string, ids: string[]) => void calls.noted.push(ids.length),
@@ -28,16 +28,14 @@ describe("retention", () => {
   beforeEach(() => Object.assign(calls, { noted: [], forgotten: [] }));
 
   it("notes only the snapshots it forgets next, and goes on after a failure", async () => {
-    calls.expired = Array.from({ length: 230 }, (_, index) => `id-${index}`);
-    const problems = await applyRetention(
-      {} as DbOrTx,
-      repository,
-      [
-        { tag: "source:a", name: "A", retention },
-        { tag: "source:b", name: "B", retention },
-      ],
-      [{ tags: ["source:a", "a note"] }, { tags: ["source:b"] }],
-    );
+    calls.expired = Array.from({ length: 230 }, (_, index) => ({
+      id: `id-${index}`,
+      tags: ["source:a", "a note"],
+    }));
+    const problems = await applyRetention({} as DbOrTx, repository, [
+      { tag: "source:a", name: "A", retention },
+      { tag: "source:b", name: "B", retention },
+    ]);
     expect(calls).toMatchObject({ noted: [100, 100, 30], forgotten: [100, 100, 30] });
     expect(problems).toEqual(["Retention of A, B: The bucket refused"]);
   });

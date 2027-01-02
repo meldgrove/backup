@@ -88,7 +88,10 @@ describe("a repository taken over from an earlier installation", () => {
       tags: [tag],
       retention: { last: 0, hourly: 0, daily: 0, weekly: 0, monthly: 0, yearly: 0 },
     });
-    await forgetSnapshots(repository, expired);
+    await forgetSnapshots(
+      repository,
+      expired.map(({ id }) => id),
+    );
     const kept = await listSnapshots(repository, tag);
     expect(kept).toHaveLength(1);
     expect(kept[0]!.id.slice(0, 8)).toBe(list.body.items[0].id);

@@ -682,7 +682,7 @@ export function dumpSnapshot(
 export async function expiredSnapshots(
   repository: Repository,
   options: { tags: string[]; retention: Retention; signal?: AbortSignal },
-): Promise<string[]> {
+): Promise<{ id: string; tags: string[] }[]> {
   const { retention } = options;
   // Without a tag, restic would take every snapshot of the repository.
   if (options.tags.length === 0) return [];
@@ -712,8 +712,10 @@ export async function expiredSnapshots(
     "Old snapshots could not be removed",
     { signal: options.signal },
   );
-  const groups = JSON.parse(result.stdout.trim() || "[]") as { remove?: { id: string }[] | null }[];
-  return groups.flatMap((group) => (group.remove ?? []).map((snapshot) => snapshot.id));
+  const groups = JSON.parse(result.stdout.trim() || "[]") as {
+    remove?: { id: string; tags?: string[] }[] | null;
+  }[];
+  return groups.flatMap((group) => (group.remove ?? []).map(({ id, tags }) => ({ id, tags: tags ?? [] })));
 }
 
 /** Snapshots one restic process forgets. */

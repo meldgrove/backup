@@ -67,45 +67,41 @@ export async function forgetDeletedSources(db: DbOrTx, repository: Repository, s
 /**
  * Forgets what each source's retention no longer keeps. Every restic process
  * opens the repository in the bucket anew, so sources with the same
- * retention share them. Not while a snapshot in `listed` has the tags of two
- * of them: what the second forgets then depends on what the first left, so
- * each source takes its turn. Returns the problems; one failure does not
+ * retention share them. Snapshots with the tags of two sources wait for a
+ * second round, one source after the other: what the second source forgets
+ * depends on what the first left. Returns the problems; one failure does not
  * hold back the rest.
  */
 export async function applyRetention(
   db: DbOrTx,
   repository: Repository,
   tagged: { tag: string; name: string; retention: RetentionInput }[],
-  listed: { tags: string[] }[],
   signal?: AbortSignal,
 ): Promise<string[]> {
   const problems: string[] = [];
   const known = new Set(tagged.map(({ tag }) => tag));
-  const overlap = listed.some(({ tags }) => tags.filter((tag) => known.has(tag)).length > 1);
-  const policies = new Map<string, { retention: Retention; tags: string[]; names: string[] }>();
-  for (const { tag, name, retention: input } of tagged) {
-    const retention = retentionOf(input);
-    const { last, hourly, daily, weekly, monthly, yearly } = retention;
-    const key = overlap ? tag : [last, hourly, daily, weekly, monthly, yearly].join();
-    const policy = policies.get(key) ?? { retention, tags: [], names: [] };
-    policy.tags.push(tag);
-    policy.names.push(name);
-    policies.set(key, policy);
-  }
-  for (const { retention, tags, names } of policies.values()) {
-    const attempt = async <T>(step: () => Promise<T>): Promise<T | null> => {
+  const isShared = (snapshot: { tags: string[] }) => snapshot.tags.filter((tag) => known.has(tag)).length > 1;
+  let sharedExpired = false;
+
+  /** Forgets the expired snapshots of these sources that are (or are not) shared. */
+  const apply = async (tags: string[], names: string[], retention: Retention, shared: boolean) => {
+    const attempt = async (step: () => Promise<void>) => {
       signal?.throwIfAborted();
       try {
-        return await step();
+        await step();
       } catch (error) {
         if (signal?.aborted) throw error;
         problems.push(`Retention of ${names.join(", ")}: ${(error as Error).message}`);
-        return null;
       }
     };
-    const expired = (await attempt(() => expiredSnapshots(repository, { tags, retention, signal }))) ?? [];
-    for (let index = 0; index < expired.length; index += FORGET_BATCH) {
-      const batch = expired.slice(index, index + FORGET_BATCH);
+    let ids: string[] = [];
+    await attempt(async () => {
+      const expired = await expiredSnapshots(repository, { tags, retention, signal });
+      sharedExpired ||= expired.some(isShared);
+      ids = expired.filter((snapshot) => isShared(snapshot) === shared).map(({ id }) => id);
+    });
+    for (let index = 0; index < ids.length; index += FORGET_BATCH) {
+      const batch = ids.slice(index, index + FORGET_BATCH);
       await attempt(async () => {
         // Noted first: an upkeep cut short in between must not miss them later. Only this batch:
         // prune waits for every snapshot that is not noted.
@@ -113,6 +109,21 @@ export async function applyRetention(
         await forgetSnapshots(repository, batch, signal);
       });
     }
+  };
+
+  const policies = new Map<string, { retention: Retention; tags: string[]; names: string[] }>();
+  for (const { tag, name, retention: input } of tagged) {
+    const retention = retentionOf(input);
+    const { last, hourly, daily, weekly, monthly, yearly } = retention;
+    const key = [last, hourly, daily, weekly, monthly, yearly].join();
+    const policy = policies.get(key) ?? { retention, tags: [], names: [] };
+    policy.tags.push(tag);
+    policy.names.push(name);
+    policies.set(key, policy);
+  }
+  for (const { retention, tags, names } of policies.values()) await apply(tags, names, retention, false);
+  if (sharedExpired) {
+    for (const { tag, name, retention } of tagged) await apply([tag], [name], retentionOf(retention), true);
   }
   return problems;
 }
@@ -188,9 +199,8 @@ export async function runMaintenance(
   };
 
   await log("Checking that the bucket lists every snapshot");
-  const { problem, listed } = await compare();
-  hold = problem;
-  if (!hold && listed) {
+  hold = (await compare()).problem;
+  if (!hold) {
     problems.push(...(await forgetDeletedSources(db, repository, signal)));
     signal.throwIfAborted();
 
@@ -206,7 +216,6 @@ export async function runMaintenance(
           ...all.map(({ id, name, retention }) => ({ tag: sourceTag(id), name, retention })),
           { tag: SELF_TAG, name: "this app", retention: DEFAULT_RETENTION },
         ],
-        listed,
         signal,
       )),
     );

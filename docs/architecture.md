@@ -401,9 +401,9 @@ The upkeep asks restic which snapshots each retention no longer keeps
 (`restic forget --dry-run --group-by tags`), once per distinct retention
 with the tags of all sources that share it, and forgets those, at most 100
 per process (`applyRetention`). Every restic process opens the repository
-in the bucket anew, which takes longer than its work here. While a snapshot
-has the tags of two sources (added by hand: the app never does), each
-source takes its turn instead, as the order then matters.
+in the bucket anew, which takes longer than its work here. Snapshots with
+the tags of two sources (added by hand: the app never does) wait for a
+second round, one source after the other, as the order matters for them.
 
 ## The target
 

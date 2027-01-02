@@ -4,10 +4,10 @@ import type { Db } from "../db/client";
 import { runs, sources } from "../db/schema";
 import { logger } from "../logger";
 import { readSetting, writeSetting } from "../core/settings";
-import { activeRunOf, createRun } from "../runs/service";
+import { activeRunOf, createRun, endInterruptedRuns } from "../runs/service";
 import { nextDailyAt, nextRunAfter } from "../sources/schedule";
 import { maintenanceTime } from "../target/target";
-import { AGENT_PICKUP_MS, LOCK_EXPIRED, LOCK_RETRY_WINDOW_MS, SAVE_UNCERTAIN } from "../runs/agent-policy";
+import { AGENT_PICKUP_MS, LOCK_EXPIRED, LOCK_RETRY_WINDOW_MS } from "../runs/agent-policy";
 
 export { AGENT_PICKUP_MS };
 
@@ -95,23 +95,16 @@ export async function expireAgentRuns(db: Db, now = new Date()) {
       ),
     )
     .returning({ id: runs.id });
-  const stale = await db
-    .update(runs)
-    .set({
-      status: "failed",
-      finishedAt: sql`now()`,
-      error: sql`case when ${runs.upload}->>'saving' = 'true' then ${SAVE_UNCERTAIN} else 'The agent stopped sending' end`,
-    })
-    .where(
-      and(
-        eq(runs.kind, "backup"),
-        eq(runs.status, "running"),
-        inArray(runs.sourceId, appSources),
-        sql`(${runs.upload}->>'lastActivityAt')::timestamptz < ${new Date(now.getTime() - AGENT_STALE_MS).toISOString()}`,
-      ),
-    )
-    .returning({ id: runs.id });
-  if (notPickedUp.length + stale.length > 0) {
-    logger.warn({ count: notPickedUp.length + stale.length }, "agent jobs expired");
-  }
+  const stale = await endInterruptedRuns(
+    db,
+    and(
+      eq(runs.kind, "backup"),
+      inArray(runs.sourceId, appSources),
+      sql`(${runs.upload}->>'lastActivityAt')::timestamptz < ${new Date(now.getTime() - AGENT_STALE_MS).toISOString()}`,
+    )!,
+    "The agent stopped sending",
+    "over",
+  );
+  const count = notPickedUp.length + stale.ended;
+  if (count > 0) logger.warn({ count }, "agent jobs expired");
 }

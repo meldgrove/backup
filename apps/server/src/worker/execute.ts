@@ -113,20 +113,22 @@ async function hasWork(db: Db): Promise<boolean> {
 export async function failInterruptedRuns(db: Db, cause: "restart" | "lost_end") {
   const workerRuns = ofWorker(db);
   if (cause === "restart") {
-    const requeued = await endInterruptedRuns(db, workerRuns, "The worker restarted during the run", "lost");
-    if (requeued.length > 0) logger.warn({ count: requeued.length }, "runs queued again after a restart");
+    const { requeued } = await endInterruptedRuns(
+      db,
+      workerRuns,
+      "The worker restarted during the run",
+      "lost",
+    );
+    if (requeued > 0) logger.warn({ count: requeued }, "runs queued again after a restart");
     return;
   }
-  const interrupted = await db
-    .update(runs)
-    .set({
-      status: "failed",
-      finishedAt: sql`now()`,
-      error: "The run ended, but its result could not be saved",
-    })
-    .where(and(eq(runs.status, "running"), workerRuns))
-    .returning({ id: runs.id });
-  if (interrupted.length > 0) logger.warn({ count: interrupted.length }, "runs without a process ended");
+  const { ended } = await endInterruptedRuns(
+    db,
+    workerRuns,
+    "The run ended, but its result could not be saved",
+    "over",
+  );
+  if (ended > 0) logger.warn({ count: ended }, "runs without a process ended");
 }
 
 /** libpq's settings from a database URL, so that the password never appears in pg_dump's arguments. */
@@ -230,13 +232,13 @@ export async function executeRun(db: Db, run: RunRow, stop?: AbortSignal) {
     else outcome = await backupSource(db, run, repository, signal);
   } catch (error) {
     if (stop?.aborted && !controller.signal.aborted) {
-      const requeued = await endInterruptedRuns(
+      const { requeued } = await endInterruptedRuns(
         db,
         eq(runs.id, run.id),
         "The worker stopped during the run",
         "stopped",
       );
-      logger.info({ runId: run.id, code: requeued.length > 0 ? "requeued" : "ended" }, "run interrupted");
+      logger.info({ runId: run.id, code: requeued > 0 ? "requeued" : "ended" }, "run interrupted");
       return;
     }
     const message = error instanceof Error ? error.message : "The run failed";

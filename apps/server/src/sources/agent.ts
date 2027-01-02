@@ -407,23 +407,18 @@ export async function failJob(db: Db, source: SourceRow, jobId: string, message:
     isNull(runs.agentJobId),
     lte(runs.startedAt, new Date(receivedAt)),
   )!;
-  if (stopped) await endInterruptedRuns(db, legacy, text, "stopped");
-  else
-    await db
-      .update(runs)
-      .set({ status: "failed", finishedAt: sql`now()`, error: text.slice(0, 1000) })
-      .where(and(legacy, eq(runs.status, "running")));
+  await endInterruptedRuns(db, legacy, text, stopped ? "stopped" : "over");
 }
 
 export async function failOrphanedUploads(db: Db) {
   const appSources = db.select({ id: sources.id }).from(sources).where(eq(sources.kind, "app"));
-  const requeued = await endInterruptedRuns(
+  const { requeued } = await endInterruptedRuns(
     db,
     and(eq(runs.kind, "backup"), inArray(runs.sourceId, appSources))!,
     "The web process restarted during the upload",
     "lost",
   );
-  if (requeued.length > 0) logger.warn({ count: requeued.length }, "uploads queued again after a restart");
+  if (requeued > 0) logger.warn({ count: requeued }, "uploads queued again after a restart");
 }
 
 export async function abortAllUploads(reason = "The web process stopped during the upload") {

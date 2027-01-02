@@ -171,37 +171,41 @@ export async function finishRun(db: DbOrTx, runId: string, outcome: RunOutcome):
  *   agent restarted during its upload. The run may be the cause and would
  *   then end its process again and again: a scheduled run goes back once
  *   (its trigger becomes `retry`), any other fails.
+ * - `over`: no restart. The run ended or stalled without its end reaching
+ *   the database: it is never queued again.
  */
-export type Interruption = "stopped" | "lost";
+export type Interruption = "stopped" | "lost" | "over";
 
 /**
- * Ends runs that a restart interrupted: they count as running, but no
- * process runs them any more (`where` picks them among the running runs).
- * They go back into the queue as `interruption` says, and restic's
- * deduplication keeps the next try cheap. A run an admin asked to cancel
- * ends as cancelled; any other fails with `error`. Returns the runs queued
- * again.
+ * Ends runs that count as running although no process runs them any more
+ * (`where` picks them among the running runs). They go back into the queue
+ * as `interruption` says, and restic's deduplication keeps the next try
+ * cheap. A run an admin asked to cancel ends as cancelled, one whose
+ * snapshot may have been saved fails with SAVE_UNCERTAIN, and any other
+ * with `error`. Returns how many were queued again and how many ended.
  */
 export async function endInterruptedRuns(
   db: DbOrTx,
   where: SQL,
   error: string,
   interruption: Interruption,
-): Promise<string[]> {
+): Promise<{ requeued: number; ended: number }> {
   const running = and(eq(runs.status, "running"), where);
   // One transaction: a run queued again becomes claimable only once the others are ended, so
   // an agent cannot claim it in between and see it failed by the last update.
-  const requeued = await db.transaction(async (tx) => {
-    await tx
+  const { requeued, ended } = await db.transaction(async (tx) => {
+    const cancelled = await tx
       .update(runs)
       .set({ status: "cancelled", finishedAt: sql`now()`, error: "Cancelled by an admin" })
-      .where(and(running, eq(runs.cancelRequested, true)));
+      .where(and(running, eq(runs.cancelRequested, true)))
+      .returning({ id: runs.id });
     // After EOF the snapshot might exist even if no result reached PostgreSQL.
     // A missing entry in a bucket listing cannot prove it was never saved.
-    await tx
+    const uncertain = await tx
       .update(runs)
       .set({ status: "failed", finishedAt: sql`now()`, error: SAVE_UNCERTAIN })
-      .where(and(running, sql`${runs.upload}->>'saving' = 'true'`));
+      .where(and(running, sql`${runs.upload}->>'saving' = 'true'`))
+      .returning({ id: runs.id });
     const again = {
       status: "queued",
       queuedAt: sql`case when ${runs.lockRetryAt} is null then now() else ${runs.queuedAt} end`,
@@ -210,22 +214,25 @@ export async function endInterruptedRuns(
       agentJobId: sql`case when ${runs.upload} is not null then coalesce(${runs.agentJobId}, ${runs.id}) else ${runs.agentJobId} end`,
       upload: null,
     } as const;
-    const queued =
-      interruption === "stopped"
-        ? await tx.update(runs).set(again).where(running).returning({ id: runs.id })
-        : await tx
-            .update(runs)
-            .set({ ...again, trigger: "retry" })
-            .where(and(running, eq(runs.trigger, "schedule")))
-            .returning({ id: runs.id });
-    await tx
+    const requeued =
+      interruption === "over"
+        ? []
+        : interruption === "stopped"
+          ? await tx.update(runs).set(again).where(running).returning({ id: runs.id })
+          : await tx
+              .update(runs)
+              .set({ ...again, trigger: "retry" })
+              .where(and(running, eq(runs.trigger, "schedule")))
+              .returning({ id: runs.id });
+    const failed = await tx
       .update(runs)
       .set({ status: "failed", finishedAt: sql`now()`, error: error.slice(0, 1000) })
-      .where(running);
-    return queued;
+      .where(running)
+      .returning({ id: runs.id });
+    return { requeued, ended: cancelled.length + uncertain.length + failed.length };
   });
   for (const run of requeued) await appendLog(db, run.id, `${error}; queued again`);
-  return requeued.map((run) => run.id);
+  return { requeued: requeued.length, ended };
 }
 
 /** An admin stops a run: a queued one ends at once, a running one at the next check of its process. */

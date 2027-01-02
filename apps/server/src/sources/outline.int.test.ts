@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   backupOutlineDirectory,
   dumpSnapshot,
-  forgetByPolicy,
+  expiredSnapshots,
   forgetSnapshots,
   initRepository,
   listSnapshots,
@@ -144,11 +144,13 @@ describe("backups through an outline, with the real restic", () => {
       parent: parent!.id,
       onRead: () => undefined,
     });
-    const removed = await forgetByPolicy(repository, {
-      tag,
+    const expired = await expiredSnapshots(repository, {
+      tags: [tag],
       retention: { last: 1, hourly: 0, daily: 0, weekly: 0, monthly: 0, yearly: 0 },
     });
+    const removed = expired.map(({ id }) => id);
     expect(removed).toEqual([parent!.id]);
+    await forgetSnapshots(repository, removed);
     expect(await contentOf(next.snapshotId, "note.txt")).toBe("saved");
   });
 

@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_RETENTION } from "@backup/shared/api/schedule";
 import { getDb } from "../db/client";
 import {
-  forgetByPolicy,
+  expiredSnapshots,
+  forgetSnapshots,
   listSnapshots,
   runRestic,
   SNAPSHOT_HOST,
@@ -83,10 +84,14 @@ describe("a repository taken over from an earlier installation", () => {
     expect(kit.body).not.toContain("--host");
 
     // Retention: one series. Keeping only the newest snapshot leaves one, not one per host.
-    await forgetByPolicy(repository, {
-      tag,
+    const expired = await expiredSnapshots(repository, {
+      tags: [tag],
       retention: { last: 0, hourly: 0, daily: 0, weekly: 0, monthly: 0, yearly: 0 },
     });
+    await forgetSnapshots(
+      repository,
+      expired.map(({ id }) => id),
+    );
     const kept = await listSnapshots(repository, tag);
     expect(kept).toHaveLength(1);
     expect(kept[0]!.id.slice(0, 8)).toBe(list.body.items[0].id);

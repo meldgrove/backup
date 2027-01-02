@@ -102,6 +102,7 @@ export const runs = pgTable(
     cancelRequested: boolean("cancel_requested").notNull().default(false),
   },
   (table) => [
+    index("idx_runs_queued").on(table.queuedAt),
     index("idx_runs_source_queued").on(table.sourceId, table.queuedAt),
     index("idx_runs_kind_queued").on(table.kind, table.queuedAt),
     index("idx_runs_active")

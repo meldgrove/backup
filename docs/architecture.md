@@ -47,7 +47,8 @@ summary.
   passed gets a queued run (unless one is queued or running); its next time
   comes from its schedule (a cron expression in `TZ`). The daily upkeep
   queues `self` and `maintenance`.
-- **Executing** (worker, one at a time): Google Drive, S3 bucket,
+- **Executing** (worker, one at a time; it looks for a queued run every
+  second): Google Drive, S3 bucket,
   Personio, GitHub, HubSpot, MailerLite, Gmail, Notion and Tally Forms backups, `self`, and the
   upkeep. The upkeep starts only while no backup runs.
 - **App sources** wait for their agent. A queued run nobody picks up within
@@ -393,6 +394,16 @@ ls-remote` per repository and wiki (six at a time) lists the refs; an
   upload and signature answers trigger downloads. The file ID identifies
   the upload across runs. Signed links stay in memory and downloads use
   neither the API key nor tracing.
+
+## Retention
+
+The upkeep asks restic which snapshots each retention no longer keeps
+(`restic forget --dry-run --group-by tags`), once per distinct retention
+with the tags of all sources that share it, and forgets those, at most 100
+per process (`applyRetention`). Every restic process opens the repository
+in the bucket anew, which takes longer than its work here. Snapshots with
+the tags of two sources (added by hand: the app never does) wait for a
+second round, one source after the other, as the order matters for them.
 
 ## The target
 

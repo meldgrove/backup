@@ -16,6 +16,9 @@ export type Stop = () => Promise<void>;
 /** A repeating job; `hung` tells whether its current run takes far longer than it ever should. */
 export type Scheduled = { name: string; stop: Stop; hung: () => boolean };
 
+/** A failed job waits at least this long: a database that is down gives no error report every second. */
+const RETRY_MINUTES = 0.25;
+
 /**
  * Repeats a job every `minutes`, first after `firstDelayMs`; errors are
  * logged, never thrown. A run longer than `maxRunMinutes` counts as hung.
@@ -38,13 +41,18 @@ export function every(
   const run = () => {
     const start = Date.now();
     startedAt = start;
+    let failed = false;
     running = job()
-      .catch((error: unknown) => logger.error({ err: error, task: name }, "scheduled job failed"))
+      .catch((error: unknown) => {
+        failed = true;
+        logger.error({ err: error, task: name }, "scheduled job failed");
+      })
       .finally(() => {
         running = undefined;
         startedAt = undefined;
         const elapsed = schedule.fixedRate ? Date.now() - start : 0;
-        if (!stopped) timer = setTimeout(run, Math.max(0, schedule.minutes * 60_000 - elapsed));
+        const shortest = failed ? RETRY_MINUTES * 60_000 : 0;
+        if (!stopped) timer = setTimeout(run, Math.max(shortest, schedule.minutes * 60_000 - elapsed));
       });
   };
   timer = setTimeout(run, schedule.firstDelayMs);
@@ -95,8 +103,9 @@ export async function startWorker(): Promise<Stop> {
       await planRuns(db);
       await expireAgentRuns(db);
     }),
-    // One run at a time; a long Google Drive copy may take many hours.
-    every({ name: "execute", minutes: 0.25, firstDelayMs: 5_000, maxRunMinutes: 48 * 60 }, async () => {
+    // One run at a time; a long Google Drive copy may take many hours. Every second, so that
+    // "Back up now" starts at once; without a run to start, this is one indexed query.
+    every({ name: "execute", minutes: 1 / 60, firstDelayMs: 5_000, maxRunMinutes: 48 * 60 }, async () => {
       while (await executeNext(db, stopping.signal)) {
         // The next queued run, if any.
       }

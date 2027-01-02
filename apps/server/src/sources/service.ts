@@ -1,6 +1,6 @@
 import { waiting } from "../alerts/preparation";
 import { availabilitySchema, preparationSchema } from "@backup/shared/api/monitoring";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { AGENT_TOKEN_PREFIX } from "@backup/shared/api/agent";
 import { hubspotConfigSchema } from "@backup/shared/api/sources";
 import type {
@@ -18,7 +18,7 @@ import type { RunStatus } from "@backup/shared/api/runs";
 import { retentionOf } from "@backup/shared/api/schedule";
 import { config } from "../config";
 import type { DbOrTx } from "../db/client";
-import { runs, sources } from "../db/schema";
+import { sources } from "../db/schema";
 import {
   decryptSecret,
   encryptSecret,
@@ -31,7 +31,7 @@ import { renewSecrets } from "../core/rotate-secrets";
 import { audit } from "../core/audit";
 import { notFound, validationError } from "../http/errors";
 import type { Actor } from "../auth/principal";
-import { runView } from "../runs/service";
+import { newestBackups, runView } from "../runs/service";
 import { nextRunAfter, sourceStatus } from "./schedule";
 import { skipOf } from "./skip";
 
@@ -115,47 +115,17 @@ function decryptOrNull(value: string | undefined): string | null {
   }
 }
 
-/** The newest run and the newest finished run of each source. */
-async function runsBySource(db: DbOrTx, ids: string[]) {
-  const newest = await db
-    .selectDistinctOn([runs.sourceId])
-    .from(runs)
-    .where(and(inArray(runs.sourceId, ids), eq(runs.kind, "backup")))
-    .orderBy(runs.sourceId, desc(runs.queuedAt));
-  const finished = await db
-    .selectDistinctOn([runs.sourceId], {
-      sourceId: runs.sourceId,
-      id: runs.id,
-      status: runs.status,
-      error: runs.error,
-      warnings: runs.warnings,
-    })
-    .from(runs)
-    .where(
-      and(
-        inArray(runs.sourceId, ids),
-        eq(runs.kind, "backup"),
-        inArray(runs.status, ["succeeded", "warning", "failed"]),
-      ),
-    )
-    .orderBy(runs.sourceId, desc(runs.queuedAt));
-  return {
-    newest: new Map(newest.map((row) => [row.sourceId!, row])),
-    finished: new Map(
-      finished.map(({ sourceId, status, ...run }) => [sourceId!, { ...run, status: status as RunStatus }]),
-    ),
-  };
-}
-
 export async function sourceViews(db: DbOrTx, rows: SourceRow[], now = new Date()): Promise<Source[]> {
   if (rows.length === 0) return [];
-  const { newest, finished } = await runsBySource(
-    db,
-    rows.map((row) => row.id),
-  );
+  const ids = rows.map((row) => row.id);
+  const newest = await newestBackups(db, ids);
+  const finished = await newestBackups(db, ids, ["succeeded", "warning", "failed"]);
   return rows.map((row): Source => {
     const latest = newest.get(row.id) ?? null;
-    const lastFinished = finished.get(row.id) ?? null;
+    const ended = finished.get(row.id);
+    const lastFinished = ended
+      ? { id: ended.id, status: ended.status as RunStatus, error: ended.error, warnings: ended.warnings }
+      : null;
     const active = latest && ["queued", "running"].includes(latest.status) ? latest : null;
     const base = {
       id: row.id,

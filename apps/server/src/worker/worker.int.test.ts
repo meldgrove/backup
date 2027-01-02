@@ -1,6 +1,7 @@
 import { chmod, mkdtemp, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_RETENTION } from "@backup/shared/api/schedule";
@@ -9,6 +10,7 @@ import { runs, sources } from "../db/schema";
 import { resetConfigForTests } from "../config";
 import { listSnapshots, runRestic, SELF_TAG } from "../restic/restic";
 import { SAVE_UNCERTAIN } from "../runs/agent-policy";
+import { requestCancel } from "../runs/service";
 import { openRepository } from "../target/target";
 import {
   createUser,
@@ -196,6 +198,24 @@ describe("the worker", () => {
       ["failed", SAVE_UNCERTAIN],
       ["running", null],
     ]);
+  });
+
+  it("ends a run as cancelled when the cancellation is saved while the run ends", async () => {
+    const db = getDb();
+    const [run] = await db
+      .insert(runs)
+      .values({ kind: "self", sourceId: null, trigger: "schedule", status: "running", startedAt: new Date() })
+      .returning();
+    let ending: Promise<void> | undefined;
+    await db.transaction(async (tx) => {
+      await requestCancel(tx, run!.id);
+      ending = failInterruptedRuns(db, "lost_end");
+      // Long enough to reach the run that this transaction holds.
+      await sleep(500);
+    });
+    await ending;
+    const [ended] = await db.select().from(runs).where(eq(runs.id, run!.id));
+    expect(ended!.status).toBe("cancelled");
   });
 
   it("queues a scheduled run again once that a crashed worker left running", async () => {

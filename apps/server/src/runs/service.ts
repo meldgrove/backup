@@ -194,6 +194,8 @@ export async function endInterruptedRuns(
   // One transaction: a run queued again becomes claimable only once the others are ended, so
   // an agent cannot claim it in between and see it failed by the last update.
   const { requeued, ended } = await db.transaction(async (tx) => {
+    // Locked first, so that a cancellation saved meanwhile counts: it never fails the run and alerts.
+    await tx.select({ id: runs.id }).from(runs).where(running).for("update");
     const cancelled = await tx
       .update(runs)
       .set({ status: "cancelled", finishedAt: sql`now()`, error: "Cancelled by an admin" })

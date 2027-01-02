@@ -231,20 +231,26 @@ the source's `close` when the backup ends):
    hold them. Only then does the last part's snapshot become the source's
    (`restic tag`, which saves it under a new ID), and the run forgets the
    partial ones; a snapshot a restart or a failed check left behind is
-   forgotten with them by the next run.
+   forgotten with them by the next run. The manifest's `partials` says
+   whether there may be any: a run with a single part and nothing left
+   behind does not look for them.
 5. **Empty:** the manifest takes the downloaded files with the new parent
    (written under a temporary name, then renamed), and they are emptied:
    truncated to 0, then to their size, and their time set again.
+
+The loops over the copy use Node's synchronous file calls (a promise per
+call costs about ten times as much), in slices of 10 ms, between which the
+process does its other work.
 
 An entry enters the manifest only once a snapshot holds its file, and the
 manifest keeps every file of the parent until a checked snapshot replaces
 it: the download of a file the parent holds with the same size and time
 needs that entry for its extra second. A manifest that cannot be read, another target or data
-folder, or a parent no longer in the repository start a new outline (the
-copy is emptied and everything downloaded). A copy from before outlines (no
-manifest) is taken over: files whose size and time (to the millisecond,
-rclone's own test) match the listing are backed up as they are, not
-downloaded again.
+folder, a parent no longer in the repository, or no manifest at all (a first
+run that stopped early, or a copy of version 0.1) start a new outline: the
+copy is emptied and everything downloaded. Files without a manifest are never
+taken as they are, whatever their size and time: nothing says which version
+of the source's file they hold.
 
 - **Google Drive:** rclone with a remote defined in its environment
   (`RCLONE_CONFIG_GDRIVE_*`: service account key, `impersonate`, scope

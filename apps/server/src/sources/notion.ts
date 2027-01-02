@@ -5,7 +5,6 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
-import { setTimeout as wait } from "node:timers/promises";
 import type { SourceTest } from "@backup/shared/api/sources";
 import * as Sentry from "@sentry/node";
 import {
@@ -16,6 +15,7 @@ import {
   type OutlineItem,
   type OutlineSource,
 } from "./outline";
+import { pacedFetch } from "./paced-fetch";
 import { sourceSecret, type SourceRow } from "./service";
 import { skipOf, skipRules } from "./skip";
 
@@ -101,9 +101,7 @@ export type NotionObject = {
 
 type SearchPage = { results: NotionObject[]; next_cursor: string | null; has_more: boolean };
 type ListPage = Partial<SearchPage> & { request_status?: { type?: unknown } };
-type Sleep = (ms: number, signal?: AbortSignal) => Promise<void>;
-
-const defaultSleep: Sleep = (ms, signal) => wait(ms, undefined, signal ? { signal } : undefined);
+type ClientOptions = Pick<Parameters<typeof pacedFetch>[0], "signal" | "fetchImpl" | "sleep">;
 
 function errorOf(status: number, body: unknown): NotionError {
   const code = (body as { code?: unknown } | null)?.code;
@@ -119,64 +117,31 @@ function errorOf(status: number, body: unknown): NotionError {
 
 /** A small client: one request at a time, at most about three a second, retries on 429 and 5xx. */
 export class NotionClient {
-  private last = 0;
+  private readonly send: ReturnType<typeof pacedFetch>;
 
   constructor(
     private readonly token: string,
-    private readonly options: { signal?: AbortSignal; fetchImpl?: typeof fetch; sleep?: Sleep } = {},
-  ) {}
-
-  private sleep(ms: number) {
-    return (this.options.sleep ?? defaultSleep)(ms, this.options.signal);
-  }
-
-  private async pace() {
-    const pause = this.last + MIN_INTERVAL_MS - Date.now();
-    if (pause > 0) await this.sleep(pause);
-    this.last = Date.now();
+    options: ClientOptions = {},
+  ) {
+    this.send = pacedFetch({ ...options, intervalMs: MIN_INTERVAL_MS });
   }
 
   async request<T>(method: "GET" | "POST", pathname: string, body?: unknown): Promise<T> {
-    const fetchImpl = this.options.fetchImpl ?? fetch;
-    const signal = this.options.signal;
-    for (let attempt = 0; ; attempt += 1) {
-      signal?.throwIfAborted();
-      await this.pace();
-      let response: Response;
-      try {
-        response = await fetchImpl(`${API}${pathname}`, {
-          method,
-          headers: {
-            authorization: `Bearer ${this.token}`,
-            "notion-version": NOTION_VERSION,
-            accept: "application/json",
-            ...(body === undefined ? {} : { "content-type": "application/json" }),
-          },
-          body: body === undefined ? undefined : JSON.stringify(body),
-          signal: signal
-            ? AbortSignal.any([signal, AbortSignal.timeout(120_000)])
-            : AbortSignal.timeout(120_000),
-        });
-      } catch (error) {
-        if (signal?.aborted) throw error;
-        if (attempt >= 4) throw new NotionError("Notion is not reachable");
-        await this.sleep(1000 * 2 ** attempt);
-        continue;
-      }
-      if ((response.status === 429 || response.status >= 500) && attempt < 5) {
-        await response.body?.cancel();
-        const retryAfter = Number(response.headers.get("retry-after"));
-        const seconds =
-          Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter, 120) : 2 ** attempt;
-        await this.sleep(seconds * 1000);
-        continue;
-      }
-      const data: unknown = await response.json().catch(() => null);
-      if (!response.ok) throw errorOf(response.status, data);
-      if (data === null || typeof data !== "object")
-        throw new NotionError("Notion sent an unexpected answer");
-      return data as T;
-    }
+    const response = await this.send(`${API}${pathname}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${this.token}`,
+        "notion-version": NOTION_VERSION,
+        accept: "application/json",
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (!response) throw new NotionError("Notion is not reachable");
+    const data: unknown = await response.json().catch(() => null);
+    if (!response.ok) throw errorOf(response.status, data);
+    if (data === null || typeof data !== "object") throw new NotionError("Notion sent an unexpected answer");
+    return data as T;
   }
 
   /** One page of search results: pages and data sources the integration sees. */
@@ -653,10 +618,7 @@ async function writeAtomically(target: string, write: (temporary: string) => Pro
 
 /* ---------- The source ---------- */
 
-function clientOf(
-  source: SourceRow,
-  options: { signal?: AbortSignal; fetchImpl?: typeof fetch; sleep?: Sleep },
-) {
+function clientOf(source: SourceRow, options: ClientOptions) {
   return new NotionClient(sourceSecret(source, "token"), options);
 }
 
@@ -732,7 +694,7 @@ export function notionOutline(
     signal: AbortSignal;
     log: (line: string) => Promise<void>;
     fetchImpl?: typeof fetch;
-    sleep?: Sleep;
+    sleep?: ClientOptions["sleep"];
   },
 ): OutlineSource {
   const { signal } = options;

@@ -1,6 +1,7 @@
 import { chmod, mkdtemp, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_RETENTION } from "@backup/shared/api/schedule";
@@ -8,6 +9,8 @@ import { getDb } from "../db/client";
 import { runs, sources } from "../db/schema";
 import { resetConfigForTests } from "../config";
 import { listSnapshots, runRestic, SELF_TAG } from "../restic/restic";
+import { SAVE_UNCERTAIN } from "../runs/agent-policy";
+import { requestCancel } from "../runs/service";
 import { openRepository } from "../target/target";
 import {
   createUser,
@@ -153,6 +156,66 @@ describe("the worker", () => {
     const [upkeep] = await getDb().select().from(runs).where(eq(runs.kind, "maintenance"));
     expect(upkeep!.status).toBe("failed");
     expect(upkeep!.error).toMatch(/Set up the target/);
+  });
+
+  it("ends a cancelled run as cancelled, also when its end was never saved", async () => {
+    const admin = await createUser({ isSuperadmin: true });
+    const created = await request("POST", "/api/v1/sources", {
+      userId: admin.id,
+      body: {
+        kind: "app",
+        name: "Logbook",
+        schedule: { type: "daily", time: "02:00" },
+        retention: DEFAULT_RETENTION,
+      },
+    });
+    const sourceId = created.body.source.id as string;
+    const running = { trigger: "schedule", status: "running", startedAt: new Date() } as const;
+    const upload = { parts: 1, bytes: 15, lastActivityAt: new Date(Date.now() - 66 * 60_000).toISOString() };
+    const ids = await getDb()
+      .insert(runs)
+      .values([
+        { ...running, kind: "self", sourceId: null, cancelRequested: true },
+        { ...running, kind: "backup", sourceId, upload, cancelRequested: true },
+        { ...running, kind: "backup", sourceId, upload },
+        { ...running, kind: "backup", sourceId, upload: { ...upload, saving: true } },
+        {
+          ...running,
+          kind: "backup",
+          sourceId,
+          upload: { ...upload, lastActivityAt: new Date().toISOString() },
+        },
+      ])
+      .returning({ id: runs.id });
+
+    await executeNext(getDb());
+    await expireAgentRuns(getDb());
+    const rows = new Map((await getDb().select().from(runs)).map((run) => [run.id, run]));
+    expect(ids.map(({ id }) => [rows.get(id)!.status, rows.get(id)!.error])).toEqual([
+      ["cancelled", "Cancelled by an admin"],
+      ["cancelled", "Cancelled by an admin"],
+      ["failed", "The agent stopped sending"],
+      ["failed", SAVE_UNCERTAIN],
+      ["running", null],
+    ]);
+  });
+
+  it("ends a run as cancelled when the cancellation is saved while the run ends", async () => {
+    const db = getDb();
+    const [run] = await db
+      .insert(runs)
+      .values({ kind: "self", sourceId: null, trigger: "schedule", status: "running", startedAt: new Date() })
+      .returning();
+    let ending: Promise<void> | undefined;
+    await db.transaction(async (tx) => {
+      await requestCancel(tx, run!.id);
+      ending = failInterruptedRuns(db, "lost_end");
+      // Long enough to reach the run that this transaction holds.
+      await sleep(500);
+    });
+    await ending;
+    const [ended] = await db.select().from(runs).where(eq(runs.id, run!.id));
+    expect(ended!.status).toBe("cancelled");
   });
 
   it("queues a scheduled run again once that a crashed worker left running", async () => {

@@ -63,9 +63,10 @@ summary.
 
 A deploy can restart `web` and `worker` at any time. Interrupted work
 can be queued again as long as it is safe to replay.
-`endInterruptedRuns` in `runs/service.ts` ends interrupted runs and honors
-admin cancellations. The other outcomes depend on how the run lost its
-process (`Interruption`).
+`endInterruptedRuns` in `runs/service.ts` ends every run that has no
+process any more and honors admin cancellations. A run whose snapshot may
+have been saved fails for operator reconciliation. The other outcomes
+depend on how the run lost its process (`Interruption`).
 
 - **`stopped`**: its process stopped it for a restart (`web` or `worker` got
   `SIGTERM`, or the agent was stopped). The run did not cause that: it goes
@@ -77,6 +78,9 @@ process (`Interruption`).
   end its process again and again: a run with the trigger `schedule` goes
   back into the queue once, with the trigger `retry`; any other run
   (`manual`, or a `retry` interrupted again) fails.
+- **`over`**: no restart. The run ended or stalled without its end reaching
+  the database (the worker's `lost_end` below, or an upload without activity
+  for 65 minutes, `expireAgentRuns`): it fails and is never queued again.
 
 restic's deduplication keeps the next try cheap: it stores only what the
 earlier one did not, and an outline (below) goes on from its last saved
@@ -87,8 +91,8 @@ part.
   (`executeRun` with the worker's stop signal, `stopped`); the worker claims
   nothing more. When it starts, `failInterruptedRuns(db, "restart")` ends
   what a process that ended without stopping (a crash, `SIGKILL`) left
-  running (`lost`). Before each claim, `failInterruptedRuns(db, "lost_end")` fails a
-  run whose end the database did not take: that is no restart.
+  running (`lost`). Before each claim, `failInterruptedRuns(db, "lost_end")` ends a
+  run whose end the database did not take (`over`).
 - **`web`** stops on `SIGTERM`: uploads that completed get 20 seconds to
   save their snapshot, the others stop and their runs are queued again
   (`abortAllUploads`, `stopped`); a stopping process hands out no job. When
@@ -198,7 +202,8 @@ Each is backed up through an outline (`sources/outline.ts`): the copy in
 `DATA_DIR/staging/<source id>` holds every file of the last snapshot with
 its size and time but without content (sparse), and the manifest in
 `DATA_DIR/outline/<source id>` lists them with their version (size and
-time, or a hash) and the snapshot they are in (the parent). A source lists
+time, or a hash) and the snapshot they are in (the parent). Each kind's
+outline and its Test are named in `sources/kinds.ts`. A source lists
 what it holds (`list`, given each file of the parent with its version) and
 downloads what it is given (`fetch`); the outline does the rest (and calls
 the source's `close` when the backup ends):
@@ -251,6 +256,11 @@ run that stopped early, or a copy of version 0.1) start a new outline: the
 copy is emptied and everything downloaded. Files without a manifest are never
 taken as they are, whatever their size and time: nothing says which version
 of the source's file they hold.
+
+Personio, MailerLite, Notion and Tally Forms send their requests through
+`pacedFetch` (`sources/paced-fetch.ts`): it keeps the pace, retries network
+errors, 429 (as `Retry-After` says) and 5xx, and stops every wait and
+request with the run. Each source gives its own pace and number of tries.
 
 - **Google Drive:** rclone with a remote defined in its environment
   (`RCLONE_CONFIG_GDRIVE_*`: service account key, `impersonate`, scope

@@ -1,10 +1,10 @@
 import { rm } from "node:fs/promises";
-import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import type { SourceTest } from "@backup/shared/api/sources";
 import { AppError } from "../http/errors";
 import { chunkLimits, ChunkWriter, exportFile, spoolDir, spoolFiles } from "./export-spool";
 import type { OutlineItem, OutlineSource } from "./outline";
+import { pacedFetch } from "./paced-fetch";
 import { sourceSecret, type SourceRow } from "./service";
 
 const STATUSES = ["active", "unsubscribed", "unconfirmed", "bounced", "junk"] as const;
@@ -34,53 +34,36 @@ const membersPage = z.object({ data: z.array(z.object({ id, status: z.enum(STATU
 const failed = (message: string) => new AppError(502, "mailerlite_failed", message);
 const incomplete = () => failed("MailerLite returned an incomplete or unexpected response");
 
-type ClientOptions = {
-  fetchImpl?: typeof fetch;
-  delay?: (ms: number) => Promise<void>;
-};
+type ClientOptions = Pick<Parameters<typeof pacedFetch>[0], "fetchImpl" | "sleep">;
 
 /** Sequential GETs, at most 120 per minute. Never follow a returned URL or expose a response body in an error. */
 function client(source: SourceRow, signal: AbortSignal, options: ClientOptions) {
   const token = sourceSecret(source, "accessToken");
-  const delay = options.delay ?? ((ms) => sleep(ms, undefined, { signal }));
-  let nextStart = 0;
+  const send = pacedFetch({ ...options, signal, intervalMs: 510, retries: 3, maxWaitSeconds: 300 });
 
   async function get<T>(path: string, params: Record<string, string>, schema: z.ZodType<T>): Promise<T> {
     const url = new URL(`https://connect.mailerlite.com/api/${path}`);
     url.search = new URLSearchParams(params).toString();
-    for (let attempt = 0; ; attempt++) {
-      const wait = nextStart - Date.now();
-      if (wait > 0) await delay(wait);
-      signal.throwIfAborted();
-      nextStart = Date.now() + 510;
-      const response = await (options.fetchImpl ?? fetch)(url, {
-        headers: {
-          authorization: `Bearer ${token}`,
-          accept: "application/json",
-          "content-type": "application/json",
-          "x-version": "2026-12-17",
-        },
-        redirect: "error",
-        signal: AbortSignal.any([signal, AbortSignal.timeout(90_000)]),
-      }).catch(() => null);
-      signal.throwIfAborted();
-      if (response?.ok) {
-        const result = schema.safeParse(await response.json().catch(() => null));
-        if (!result.success) throw incomplete();
-        return result.data;
-      }
-      await response?.body?.cancel().catch(() => undefined);
-      if (response?.status === 401 || response?.status === 403) {
-        throw failed("MailerLite refused access. Check the API token.");
-      }
-      if (attempt >= 3 || (response && response.status !== 429 && response.status < 500)) {
-        throw failed(
-          response ? `MailerLite returned HTTP ${response.status}` : "MailerLite could not be reached",
-        );
-      }
-      const seconds = Number(response?.headers.get("retry-after"));
-      await delay(1000 * (seconds > 0 && seconds <= 300 ? seconds : 2 ** attempt));
+    const response = await send(url, {
+      headers: {
+        authorization: `Bearer ${token}`,
+        accept: "application/json",
+        "content-type": "application/json",
+        "x-version": "2026-12-17",
+      },
+      redirect: "error",
+    });
+    if (!response) throw failed("MailerLite could not be reached");
+    if (response.ok) {
+      const result = schema.safeParse(await response.json().catch(() => null));
+      if (!result.success) throw incomplete();
+      return result.data;
     }
+    await response.body?.cancel().catch(() => undefined);
+    if (response.status === 401 || response.status === 403) {
+      throw failed("MailerLite refused access. Check the API token.");
+    }
+    throw failed(`MailerLite returned HTTP ${response.status}`);
   }
 
   async function definitions(path: "fields" | "groups" | "segments") {

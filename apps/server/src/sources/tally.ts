@@ -2,12 +2,12 @@ import { createWriteStream } from "node:fs";
 import { copyFile, mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
-import { setTimeout as wait } from "node:timers/promises";
 import type { SourceTest } from "@backup/shared/api/sources";
 import * as Sentry from "@sentry/node";
 import { z } from "zod";
 import { sha256Hex } from "../core/crypto";
 import { outlineStateDir, type FetchFailure, type OutlineItem, type OutlineSource } from "./outline";
+import { pacedFetch } from "./paced-fetch";
 import { sourceSecret, type SourceRow } from "./service";
 
 // Only IDs go into paths. A respondent's original file name stays in the answer.
@@ -49,38 +49,25 @@ type Options = { signal: AbortSignal; fetchImpl?: typeof fetch; sleep?: (ms: num
 class TallyError extends Error {}
 
 /** Tally allows 100 requests a minute. Pin the version so older keys also get paginated lists. */
-function client(source: SourceRow, { signal, fetchImpl = fetch, sleep }: Options) {
+function client(source: SourceRow, options: Options) {
   const key = sourceSecret(source, "apiKey");
-  const pause = sleep ?? ((ms: number) => wait(ms, undefined, { signal }));
-  let next = 0;
+  const send = pacedFetch({ ...options, intervalMs: 610, retries: 4, limitWaitSeconds: 15 });
   return async function get<T>(route: string, schema: z.ZodType<T>): Promise<T> {
-    for (let attempt = 0; ; attempt++) {
-      const delay = next - Date.now();
-      if (delay > 0) await pause(delay);
-      signal.throwIfAborted();
-      next = Date.now() + 610;
-      const response = await fetchImpl(`https://api.tally.so${route}`, {
-        headers: { authorization: `Bearer ${key}`, "tally-version": "2026-12-09" },
-        redirect: "error",
-        signal: AbortSignal.any([signal, AbortSignal.timeout(120_000)]),
-      }).catch(() => null);
-      signal.throwIfAborted();
-      if (response?.ok) {
-        const parsed = schema.safeParse(await response.json().catch(() => null));
-        if (!parsed.success) throw new TallyError("Tally returned incomplete data");
-        return parsed.data;
-      }
-      await response?.body?.cancel();
-      if (response?.status === 401) throw new TallyError("Tally refused the API key");
-      if (response?.status === 403)
-        throw new TallyError("Tally denied access. Check the API key's permissions.");
-      if (attempt >= 4 || (response && response.status < 500 && response.status !== 429)) {
-        throw new TallyError(response ? `Tally answered HTTP ${response.status}` : "Tally is not reachable");
-      }
-      const retry = Number(response?.headers.get("retry-after"));
-      const fallback = response?.status === 429 ? 15 : 2 ** attempt;
-      await pause(1000 * (retry > 0 ? Math.min(retry, 120) : fallback));
+    const response = await send(`https://api.tally.so${route}`, {
+      headers: { authorization: `Bearer ${key}`, "tally-version": "2026-12-09" },
+      redirect: "error",
+    });
+    if (!response) throw new TallyError("Tally is not reachable");
+    if (response.ok) {
+      const parsed = schema.safeParse(await response.json().catch(() => null));
+      if (!parsed.success) throw new TallyError("Tally returned incomplete data");
+      return parsed.data;
     }
+    await response.body?.cancel();
+    if (response.status === 401) throw new TallyError("Tally refused the API key");
+    if (response.status === 403)
+      throw new TallyError("Tally denied access. Check the API key's permissions.");
+    throw new TallyError(`Tally answered HTTP ${response.status}`);
   };
 }
 

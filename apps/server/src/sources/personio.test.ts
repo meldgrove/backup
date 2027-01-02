@@ -208,6 +208,20 @@ describe("the Personio export", () => {
     ).rejects.toThrow(/refused the client ID or secret/);
   });
 
+  // A deploy gives the worker a minute to stop: after that its run counts as lost, and a manual one fails.
+  it("stops at once while it waits for Personio's rate limit", async () => {
+    const stop = new AbortController();
+    const listing = personioOutline(source(), {
+      signal: stop.signal,
+      log: async () => undefined,
+      fetchImpl: async () => {
+        setTimeout(() => stop.abort(), 20);
+        return new Response(null, { status: 429, headers: { "retry-after": "120" } });
+      },
+    }).list(new Map());
+    await expect(listing).rejects.toMatchObject({ name: "AbortError" });
+  });
+
   it("reads Personio's value shapes", () => {
     expect(plainValue({ value: "Ada" })).toBe("Ada");
     expect(plainValue({ value: { type: "Department", attributes: { name: "Research" } } })).toBe("Research");

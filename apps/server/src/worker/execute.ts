@@ -1,6 +1,6 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { config } from "../config";
-import type { Db } from "../db/client";
+import type { Db, DbOrTx } from "../db/client";
 import { runs, sources } from "../db/schema";
 import { logger } from "../logger";
 import {
@@ -15,34 +15,18 @@ import {
 import { backupCommandOutput, SELF_TAG, type Repository } from "../restic/restic";
 import { clearStaleLocks } from "../restic/locks";
 import { openRepository } from "../target/target";
-import { githubOutline } from "../sources/github";
-import { gmailOutline } from "../sources/gmail";
-import { driveOutline } from "../sources/google-drive";
-import { hubspotOutline } from "../sources/hubspot";
-import { mailerliteOutline } from "../sources/mailerlite";
-import { notionOutline } from "../sources/notion";
+import { LOCAL_KINDS, localKind } from "../sources/kinds";
 import { backupOutline } from "../sources/outline";
-import { personioOutline } from "../sources/personio";
-import { s3BucketOutline } from "../sources/s3-bucket";
 import { getSourceRow } from "../sources/service";
-import { tallyOutline } from "../sources/tally";
-import { inheritHubSpotCoverage } from "./hubspot";
 import { runMaintenance } from "./maintenance";
 
 type RunRow = typeof runs.$inferSelect;
 
-/** Kinds of source the worker backs up itself (app sources are backed up by their agent). */
-const LOCAL_KINDS = [
-  "google_drive",
-  "personio",
-  "s3_bucket",
-  "github",
-  "hubspot",
-  "mailerlite",
-  "gmail",
-  "notion",
-  "tally",
-];
+/** The runs the worker executes, not the agents. */
+function ofWorker(db: DbOrTx) {
+  const localSources = db.select({ id: sources.id }).from(sources).where(inArray(sources.kind, LOCAL_KINDS));
+  return sql`(${runs.kind} in ('self', 'maintenance') or (${runs.kind} = 'backup' and ${runs.sourceId} in ${localSources}))`;
+}
 
 /**
  * Claims the oldest queued local backup, this app's own backup, or the upkeep. The upkeep
@@ -52,21 +36,14 @@ export async function claimNextRun(db: Db): Promise<RunRow | null> {
   return db.transaction(async (tx) => {
     await lockClaims(tx);
     const backupsRunning = await anyRunning(tx, ["backup", "self"]);
-    const localSources = tx
-      .select({ id: sources.id })
-      .from(sources)
-      .where(inArray(sources.kind, LOCAL_KINDS));
     const [run] = await tx
       .select()
       .from(runs)
       .where(
         and(
           eq(runs.status, "queued"),
-          sql`(
-            (${runs.kind} = 'backup' and ${runs.sourceId} in ${localSources})
-            or ${runs.kind} = 'self'
-            ${backupsRunning ? sql`` : sql`or ${runs.kind} = 'maintenance'`}
-          )`,
+          ofWorker(tx),
+          backupsRunning ? ne(runs.kind, "maintenance") : undefined,
         ),
       )
       .orderBy(asc(runs.queuedAt))
@@ -80,12 +57,6 @@ export async function claimNextRun(db: Db): Promise<RunRow | null> {
       .returning();
     return started ?? null;
   });
-}
-
-/** The runs the worker executes, not the agents. */
-function ofWorker(db: Db) {
-  const localSources = db.select({ id: sources.id }).from(sources).where(inArray(sources.kind, LOCAL_KINDS));
-  return sql`(${runs.kind} in ('self', 'maintenance') or (${runs.kind} = 'backup' and ${runs.sourceId} in ${localSources}))`;
 }
 
 /** Whether a run of the worker waits or runs: cheap enough to ask every second (idx_runs_active). */
@@ -113,20 +84,22 @@ async function hasWork(db: Db): Promise<boolean> {
 export async function failInterruptedRuns(db: Db, cause: "restart" | "lost_end") {
   const workerRuns = ofWorker(db);
   if (cause === "restart") {
-    const requeued = await endInterruptedRuns(db, workerRuns, "The worker restarted during the run", "lost");
-    if (requeued.length > 0) logger.warn({ count: requeued.length }, "runs queued again after a restart");
+    const { requeued } = await endInterruptedRuns(
+      db,
+      workerRuns,
+      "The worker restarted during the run",
+      "lost",
+    );
+    if (requeued > 0) logger.warn({ count: requeued }, "runs queued again after a restart");
     return;
   }
-  const interrupted = await db
-    .update(runs)
-    .set({
-      status: "failed",
-      finishedAt: sql`now()`,
-      error: "The run ended, but its result could not be saved",
-    })
-    .where(and(eq(runs.status, "running"), workerRuns))
-    .returning({ id: runs.id });
-  if (interrupted.length > 0) logger.warn({ count: interrupted.length }, "runs without a process ended");
+  const { ended } = await endInterruptedRuns(
+    db,
+    workerRuns,
+    "The run ended, but its result could not be saved",
+    "over",
+  );
+  if (ended > 0) logger.warn({ count: ended }, "runs without a process ended");
 }
 
 /** libpq's settings from a database URL, so that the password never appears in pg_dump's arguments. */
@@ -152,28 +125,7 @@ async function backupSource(
 ): Promise<RunOutcome> {
   const source = await getSourceRow(db, run.sourceId!);
   const log = (line: string) => appendLog(db, run.id, line);
-  const outline =
-    source.kind === "google_drive"
-      ? driveOutline(source, { signal, log })
-      : source.kind === "s3_bucket"
-        ? s3BucketOutline(source, { signal, log })
-        : source.kind === "github"
-          ? githubOutline(source, { signal, log })
-          : source.kind === "hubspot"
-            ? hubspotOutline(source, {
-                signal,
-                log,
-                inheritCoverage: (saved) => inheritHubSpotCoverage(db, source.id, repository, signal, saved),
-              })
-            : source.kind === "mailerlite"
-              ? mailerliteOutline(source, { signal, log })
-              : source.kind === "gmail"
-                ? gmailOutline(source, { signal, log })
-                : source.kind === "notion"
-                  ? notionOutline(source, { signal, log })
-                  : source.kind === "tally"
-                    ? tallyOutline(source, { signal, log })
-                    : personioOutline(source, { signal, log });
+  const outline = localKind(source)!.outline(source, { db, repository, signal, log });
   const result = await backupOutline({ sourceId: source.id, repository, source: outline, signal, log });
   if (result.errors.length > 0) await appendLog(db, run.id, ...result.errors.slice(0, 150));
   await log(`Snapshot ${result.snapshotId.slice(0, 8)} saved`);
@@ -230,13 +182,13 @@ export async function executeRun(db: Db, run: RunRow, stop?: AbortSignal) {
     else outcome = await backupSource(db, run, repository, signal);
   } catch (error) {
     if (stop?.aborted && !controller.signal.aborted) {
-      const requeued = await endInterruptedRuns(
+      const { requeued } = await endInterruptedRuns(
         db,
         eq(runs.id, run.id),
         "The worker stopped during the run",
         "stopped",
       );
-      logger.info({ runId: run.id, code: requeued.length > 0 ? "requeued" : "ended" }, "run interrupted");
+      logger.info({ runId: run.id, code: requeued > 0 ? "requeued" : "ended" }, "run interrupted");
       return;
     }
     const message = error instanceof Error ? error.message : "The run failed";

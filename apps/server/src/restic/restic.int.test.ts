@@ -115,7 +115,7 @@ describe("retention", () => {
     const newest = (tag: string, count: number) =>
       before.filter((item) => item.tags.includes(tag)).slice(0, count);
 
-    expect(await applyRetention(getDb(), repository, tagged)).toEqual([]);
+    expect(await applyRetention(getDb(), repository, tagged, before)).toEqual([]);
     const kept = (await listSnapshots(repository)).map((item) => item.id).sort();
     // A source the app does not know keeps every snapshot.
     expect(kept).toEqual(
@@ -131,29 +131,29 @@ describe("retention", () => {
     expect(await expiredSnapshots(repository, { tags: [], retention: none })).toEqual([]);
 
     const unreachable = { ...repository, password: "wrong" };
-    const problems = await applyRetention(getDb(), unreachable, tagged);
+    const problems = await applyRetention(getDb(), unreachable, tagged, before);
     expect(problems).toHaveLength(2);
     expect(problems[0]).toMatch(/^Retention of A, B: /);
     expect(problems[1]).toMatch(/^Retention of C: /);
   });
 
-  it.each(["A first", "B first"])(
-    "applies the retentions of a snapshot with the tags of two sources in turn, %s",
-    async (order) => {
-      await setUpTarget(await createUser());
-      const repository = await openRepository(getDb());
-      for (const time of ["2026-11-19 01:00:00", "2026-11-20 01:00:00", "2026-11-20 02:00:00"]) {
-        await snapshotAt(repository, "source:a,source:b", time);
-      }
-      const none = { last: 0, hourly: 0, daily: 0, weekly: 0, monthly: 0, yearly: 0 };
-      const tagged = [
-        { tag: "source:a", name: "A", retention: { ...none, daily: 2 } },
-        { tag: "source:b", name: "B", retention: { ...none, last: 2 } },
-      ];
-      if (order === "B first") tagged.reverse();
-      expect(await applyRetention(getDb(), repository, tagged)).toEqual([]);
-      // Together, each would forget another one of the older two.
-      expect(await listSnapshots(repository)).toHaveLength(2);
-    },
-  );
+  it("applies the retentions one source after the other while a snapshot has the tags of two", async () => {
+    await setUpTarget(await createUser());
+    const repository = await openRepository(getDb());
+    const times = ["2026-11-19 01:00:00", "2026-11-20 01:00:00", "2026-11-20 02:00:00"];
+    for (const time of times) await snapshotAt(repository, "source:b,source:self", time);
+    const before = await listSnapshots(repository);
+    const none = { last: 0, hourly: 0, daily: 0, weekly: 0, monthly: 0, yearly: 0 };
+    const tagged = [
+      { tag: "source:a", name: "A", retention: DEFAULT_RETENTION },
+      { tag: "source:b", name: "B", retention: { ...none, last: 2 } },
+      { tag: "source:self", name: "this app", retention: DEFAULT_RETENTION },
+    ];
+    expect(await applyRetention(getDb(), repository, tagged, before)).toEqual([]);
+    // B keeps the last two, then the days of this app find nothing more to forget. The other way
+    // round (with A, whose retention it is too), the days would take one of those two first.
+    expect((await listSnapshots(repository)).map((item) => item.id)).toEqual(
+      before.slice(0, 2).map((item) => item.id),
+    );
+  });
 });

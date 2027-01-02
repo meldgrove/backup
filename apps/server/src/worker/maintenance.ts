@@ -67,23 +67,26 @@ export async function forgetDeletedSources(db: DbOrTx, repository: Repository, s
 /**
  * Forgets what each source's retention no longer keeps. Every restic process
  * opens the repository in the bucket anew, so sources with the same
- * retention share them. Each retention is applied before restic is asked
- * about the next: for snapshots with the tags of two sources, both asked at
- * once would forget more than one after the other. Returns the problems;
- * one failure does not hold back the rest.
+ * retention share them. Not while a snapshot in `listed` has the tags of two
+ * of them: what the second forgets then depends on what the first left, so
+ * each source takes its turn. Returns the problems; one failure does not
+ * hold back the rest.
  */
 export async function applyRetention(
   db: DbOrTx,
   repository: Repository,
   tagged: { tag: string; name: string; retention: RetentionInput }[],
+  listed: { tags: string[] }[],
   signal?: AbortSignal,
 ): Promise<string[]> {
   const problems: string[] = [];
+  const known = new Set(tagged.map(({ tag }) => tag));
+  const overlap = listed.some(({ tags }) => tags.filter((tag) => known.has(tag)).length > 1);
   const policies = new Map<string, { retention: Retention; tags: string[]; names: string[] }>();
   for (const { tag, name, retention: input } of tagged) {
     const retention = retentionOf(input);
     const { last, hourly, daily, weekly, monthly, yearly } = retention;
-    const key = [last, hourly, daily, weekly, monthly, yearly].join();
+    const key = overlap ? tag : [last, hourly, daily, weekly, monthly, yearly].join();
     const policy = policies.get(key) ?? { retention, tags: [], names: [] };
     policy.tags.push(tag);
     policy.names.push(name);
@@ -185,8 +188,9 @@ export async function runMaintenance(
   };
 
   await log("Checking that the bucket lists every snapshot");
-  hold = (await compare()).problem;
-  if (!hold) {
+  const { problem, listed } = await compare();
+  hold = problem;
+  if (!hold && listed) {
     problems.push(...(await forgetDeletedSources(db, repository, signal)));
     signal.throwIfAborted();
 
@@ -202,6 +206,7 @@ export async function runMaintenance(
           ...all.map(({ id, name, retention }) => ({ tag: sourceTag(id), name, retention })),
           { tag: SELF_TAG, name: "this app", retention: DEFAULT_RETENTION },
         ],
+        listed,
         signal,
       )),
     );

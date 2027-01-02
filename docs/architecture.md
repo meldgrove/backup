@@ -399,10 +399,11 @@ ls-remote` per repository and wiki (six at a time) lists the refs; an
 
 The upkeep asks restic which snapshots each retention no longer keeps
 (`restic forget --dry-run --group-by tags`), once per distinct retention
-with the tags of all sources that share it, and forgets those (at most 100
-per process) before the next retention (`applyRetention`). Every restic
-process opens the repository in the bucket anew, which takes longer than
-its work here.
+with the tags of all sources that share it, and forgets those, at most 100
+per process (`applyRetention`). Every restic process opens the repository
+in the bucket anew, which takes longer than its work here. While a snapshot
+has the tags of two sources (added by hand: the app never does), each
+source takes its turn instead, as the order then matters.
 
 ## The target
 

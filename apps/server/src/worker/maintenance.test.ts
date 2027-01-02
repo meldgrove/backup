@@ -29,10 +29,15 @@ describe("retention", () => {
 
   it("notes only the snapshots it forgets next, and goes on after a failure", async () => {
     calls.expired = Array.from({ length: 230 }, (_, index) => `id-${index}`);
-    const problems = await applyRetention({} as DbOrTx, repository, [
-      { tag: "source:a", name: "A", retention },
-      { tag: "source:b", name: "B", retention },
-    ]);
+    const problems = await applyRetention(
+      {} as DbOrTx,
+      repository,
+      [
+        { tag: "source:a", name: "A", retention },
+        { tag: "source:b", name: "B", retention },
+      ],
+      [{ tags: ["source:a", "a note"] }, { tags: ["source:b"] }],
+    );
     expect(calls).toMatchObject({ noted: [100, 100, 30], forgotten: [100, 100, 30] });
     expect(problems).toEqual(["Retention of A, B: The bucket refused"]);
   });

@@ -4,6 +4,7 @@ import {
   backupOutline,
   folderName,
   isSafePath,
+  isWithin,
   planParts,
   previousVersions,
   removeOutline,
@@ -37,6 +38,12 @@ describe("the outline", () => {
     expect(isSafePath("a/./b")).toBe(false);
     expect(isSafePath("")).toBe(false);
     expect(isSafePath(`a/${"x".repeat(256)}`)).toBe(false);
+  });
+
+  it("knows the files at or below a path", () => {
+    const paths = new Set(["a/b", "c.txt"]);
+    expect(["a/b", "a/b/c/d.txt", "c.txt"].map((file) => isWithin(file, paths))).toEqual([true, true, true]);
+    expect(["a", "a/bc", "b", "x/c.txt", "c.txt2"].some((file) => isWithin(file, paths))).toBe(false);
   });
 
   it("hands the source each file of the last snapshot with its version", () => {

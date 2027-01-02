@@ -67,8 +67,10 @@ export async function forgetDeletedSources(db: DbOrTx, repository: Repository, s
 /**
  * Forgets what each source's retention no longer keeps. Every restic process
  * opens the repository in the bucket anew, so sources with the same
- * retention share one, and all expired snapshots are forgotten together.
- * Returns the problems; one policy's failure does not hold back the others.
+ * retention share them. Each retention is applied before restic is asked
+ * about the next: for snapshots with the tags of two sources, both asked at
+ * once would forget more than one after the other. Returns the problems;
+ * one failure does not hold back the rest.
  */
 export async function applyRetention(
   db: DbOrTx,
@@ -87,28 +89,26 @@ export async function applyRetention(
     policy.names.push(name);
     policies.set(key, policy);
   }
-  const found = new Set<string>();
   for (const { retention, tags, names } of policies.values()) {
-    signal?.throwIfAborted();
-    try {
-      for (const id of await expiredSnapshots(repository, { tags, retention, signal })) found.add(id);
-    } catch (error) {
-      if (signal?.aborted) throw error;
-      problems.push(`Retention of ${names.join(", ")}: ${(error as Error).message}`);
-    }
-  }
-  const expired = [...found];
-  for (let index = 0; index < expired.length; index += FORGET_BATCH) {
-    signal?.throwIfAborted();
-    const batch = expired.slice(index, index + FORGET_BATCH);
-    try {
-      // Noted first: an upkeep cut short in between must not miss them later. Only this batch:
-      // prune waits for every snapshot that is not noted.
-      await noteForgotten(db, repository.url, batch);
-      await forgetSnapshots(repository, batch, signal);
-    } catch (error) {
-      if (signal?.aborted) throw error;
-      problems.push(`Retention: ${(error as Error).message}`);
+    const attempt = async <T>(step: () => Promise<T>): Promise<T | null> => {
+      signal?.throwIfAborted();
+      try {
+        return await step();
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        problems.push(`Retention of ${names.join(", ")}: ${(error as Error).message}`);
+        return null;
+      }
+    };
+    const expired = (await attempt(() => expiredSnapshots(repository, { tags, retention, signal }))) ?? [];
+    for (let index = 0; index < expired.length; index += FORGET_BATCH) {
+      const batch = expired.slice(index, index + FORGET_BATCH);
+      await attempt(async () => {
+        // Noted first: an upkeep cut short in between must not miss them later. Only this batch:
+        // prune waits for every snapshot that is not noted.
+        await noteForgotten(db, repository.url, batch);
+        await forgetSnapshots(repository, batch, signal);
+      });
     }
   }
   return problems;

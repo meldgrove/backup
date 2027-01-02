@@ -136,4 +136,24 @@ describe("retention", () => {
     expect(problems[0]).toMatch(/^Retention of A, B: /);
     expect(problems[1]).toMatch(/^Retention of C: /);
   });
+
+  it.each(["A first", "B first"])(
+    "applies the retentions of a snapshot with the tags of two sources in turn, %s",
+    async (order) => {
+      await setUpTarget(await createUser());
+      const repository = await openRepository(getDb());
+      for (const time of ["2026-11-19 01:00:00", "2026-11-20 01:00:00", "2026-11-20 02:00:00"]) {
+        await snapshotAt(repository, "source:a,source:b", time);
+      }
+      const none = { last: 0, hourly: 0, daily: 0, weekly: 0, monthly: 0, yearly: 0 };
+      const tagged = [
+        { tag: "source:a", name: "A", retention: { ...none, daily: 2 } },
+        { tag: "source:b", name: "B", retention: { ...none, last: 2 } },
+      ];
+      if (order === "B first") tagged.reverse();
+      expect(await applyRetention(getDb(), repository, tagged)).toEqual([]);
+      // Together, each would forget another one of the older two.
+      expect(await listSnapshots(repository)).toHaveLength(2);
+    },
+  );
 });

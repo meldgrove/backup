@@ -34,6 +34,6 @@ describe("retention", () => {
       { tag: "source:b", name: "B", retention },
     ]);
     expect(calls).toMatchObject({ noted: [100, 100, 30], forgotten: [100, 100, 30] });
-    expect(problems).toEqual(["Retention: The bucket refused"]);
+    expect(problems).toEqual(["Retention of A, B: The bucket refused"]);
   });
 });

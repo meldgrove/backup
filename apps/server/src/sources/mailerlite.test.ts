@@ -27,7 +27,7 @@ const outline = (fetchImpl: typeof fetch, log = vi.fn(async (_line: string) => {
   mailerliteOutline(source, {
     fetchImpl,
     signal: new AbortController().signal,
-    delay: async () => undefined,
+    sleep: async () => undefined,
     log,
   });
 
@@ -135,19 +135,19 @@ describe("MailerLite", () => {
   });
 
   it("respects Retry-After, sends the token only in the header and hides upstream errors", async () => {
-    const delay = vi.fn(async (_ms: number) => {});
+    const sleep = vi.fn(async (_ms: number) => {});
     const fetchImpl = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(null, { status: 429, headers: { "Retry-After": "119" } }))
       .mockResolvedValueOnce(Response.json({ total: 17 }))
       .mockResolvedValueOnce(new Response(token, { status: 401 }));
-    expect(await testMailerLite(source, { fetchImpl, delay })).toMatchObject({ ok: true, items: 17 });
-    expect(delay).toHaveBeenCalledWith(119000);
+    expect(await testMailerLite(source, { fetchImpl, sleep })).toMatchObject({ ok: true, items: 17 });
+    expect(sleep).toHaveBeenCalledWith(119000);
     const [url, init] = fetchImpl.mock.calls[0]!;
     expect(String(url)).toBe("https://connect.mailerlite.com/api/subscribers?limit=0");
     expect(init?.redirect).toBe("error");
     expect(new Headers(init?.headers).get("authorization")).toBe(`Bearer ${token}`);
-    const refused = await testMailerLite(source, { fetchImpl, delay });
+    const refused = await testMailerLite(source, { fetchImpl, sleep });
     expect(refused).toMatchObject({ ok: false, items: null });
     expect(refused.message).not.toContain(token);
   });

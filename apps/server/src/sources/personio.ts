@@ -3,6 +3,7 @@ import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { PersonioConfig, SourceTest } from "@backup/shared/api/sources";
 import { folderName, type FetchFailure, type OutlineItem, type OutlineSource } from "./outline";
+import { pacedFetch } from "./paced-fetch";
 import { sourceSecret, type SourceRow } from "./service";
 
 /*
@@ -53,18 +54,14 @@ type DocumentItem = {
 /** A small client: one request at a time, a pause between requests, retries on 429 and 5xx. */
 export class PersonioClient {
   private tokens: { v2?: string; v1?: string } = {};
-  private last = 0;
+  private readonly fetch: ReturnType<typeof pacedFetch>;
 
   constructor(
     private readonly settings: { baseUrl: string; clientId: string; clientSecret: string },
-    private readonly signal?: AbortSignal,
-    private readonly fetchImpl: typeof fetch = fetch,
-  ) {}
-
-  private async pace() {
-    const wait = this.last + MIN_INTERVAL_MS - Date.now();
-    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
-    this.last = Date.now();
+    signal?: AbortSignal,
+    fetchImpl?: typeof fetch,
+  ) {
+    this.fetch = pacedFetch({ intervalMs: MIN_INTERVAL_MS, signal, fetchImpl });
   }
 
   private url(pathOrUrl: string) {
@@ -72,35 +69,13 @@ export class PersonioClient {
   }
 
   private async send(pathOrUrl: string, init: RequestInit = {}): Promise<Response> {
-    for (let attempt = 0; ; attempt += 1) {
-      this.signal?.throwIfAborted();
-      await this.pace();
-      let response: Response;
-      try {
-        response = await this.fetchImpl(this.url(pathOrUrl), {
-          ...init,
-          headers: { "X-Personio-App-ID": APP_ID, accept: "application/json", ...init.headers },
-          redirect: "follow",
-          signal: this.signal
-            ? AbortSignal.any([this.signal, AbortSignal.timeout(120_000)])
-            : AbortSignal.timeout(120_000),
-        });
-      } catch (error) {
-        if (this.signal?.aborted) throw error;
-        if (attempt >= 4) throw new PersonioError("Personio is not reachable");
-        await new Promise((resolve) => setTimeout(resolve, 1000 * 2 ** attempt));
-        continue;
-      }
-      if ((response.status === 429 || response.status >= 500) && attempt < 5) {
-        await response.body?.cancel();
-        const retryAfter = Number(response.headers.get("retry-after"));
-        const seconds =
-          Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter, 120) : 2 ** attempt;
-        await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
-        continue;
-      }
-      return response;
-    }
+    const response = await this.fetch(this.url(pathOrUrl), {
+      ...init,
+      headers: { "X-Personio-App-ID": APP_ID, accept: "application/json", ...init.headers },
+      redirect: "follow",
+    });
+    if (!response) throw new PersonioError("Personio is not reachable");
+    return response;
   }
 
   /** The v2 token (client credentials); it also opens the v1 personnel endpoints. */
